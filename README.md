@@ -1366,4 +1366,2756 @@ p| 15 16
 ```
 
 - `f each til count x` is almost always **loop-style code**. Look for a vector version instead.
+
+## 4. Operators
+
+### 4.0 Operators and keywords are functions
+
+- Built-in operators can have **symbol names** (`+`, `<=`) and can be used **infix** (`x+y`) or **prefix** (`+[x;y]`). Functions you write need alphanumeric names and are prefix only.
+- Applying a function: `f[x]` or `f x` (one argument), `g[x;y]` or `x g y` (two arguments).
+- An **atomic** function applies itself to each atom inside lists, however deeply nested.
+
+```q
+q)2+3                       / infix: read it as "add 3 to 2"
+5
+q)+[2;3]                    / functional notation
+5
+q)=[2;3]
+0b
+q)(2+)[3]                   / projection: (2+) is + with the left argument fixed
+5
+q)(2+)3
+5
+```
+
+**Atomic extension**: works item by item, and lists must be the same length
+
+```q
+q)neg 1 2 3
+-1 -2 -3
+q)1 2 3+10 20 30
+11 22 33
+q)1 2 3+10 20 30 40
+'length
+q)neg (1 2 3; 4 5)                         / nested lists too
+-1 -2 -3
+-4 -5
+q)(1 2 3; 4 5)+(100 200 300; 400 500)      / the shapes must conform
+101 202 303
+404 505
+q)100+1 2 3                                / an atom extends to match the list
+101 102 103
+q)1 2 3+100
+101 102 103
+q)100+(1 2 3; 4 5)
+101 102 103
+104 105
+q)(1 2 3; 4 5)+100
+101 102 103
+104 105
+```
+
+### 4.1 No operator precedence: evaluated right to left ("left of right")
+
+`f g x` = `f(g(x))`. The right-most part is evaluated first.
+
+```q
+q)2*3+4                     / = 2*(3+4)
+14
+q)(2*3)+4
+10
+q)4+2*3                     / rearranging avoids the parentheses
+10
+q)(2+3)*3+4
+35
+```
+
+- **The one rule for parentheses:** if the **left operand** of an operator is an expression, it must be in parentheses. Otherwise the operator only takes the item nearest to it.
+- Don't put parentheses around everything "to be safe". Take five seconds and think about it.
+
+### 4.2 Match `~`: identical in shape, type and value
+
+`~` compares **values**, not memory locations, so two separate copies match. Java's `==` on objects compares references instead.
+
+```q
+q)42~40+2
+1b
+q)42~42h                    / different type
+0b
+q)42f~42.0
+1b
+q)42~`42
+0b
+q)`42~"42"                  / symbol vs string
+0b
+q)4 2~2 4                   / order matters
+0b
+q)42~(4 2;(1 0))
+0b
+q)(4 2)~(4;2*1)
+1b
+q)(())~enlist ()            / () vs a list containing ()
+0b
+q)(1; 2 3 4)~(1; (2; 3; 4))
+1b
+q)(1 2;3 4)~(1;2 3 4)       / different shape
+0b
+q)42~(42)                   / (42) is just the atom 42, not a list
+1b
+```
+
+- Use `~` while learning to check that you have what you think you have.
+
+### 4.3 Equality and relational operators: atomic, return booleans
+
+**`=` and `<>`** compare the **value**, ignoring the type. Numbers, temporal values and chars can be compared with each other; symbols only with symbols.
+
+```q
+q)42=42i
+1b
+q)42=42.0
+1b
+q)42=0x42                   / 0x42 is 66
+0b
+q)42="*"                    / the char "*" has code 42
+1b
+q)2000.01.01=2000.01.01D00:00:00.000000000   / temporal: same point in time
+1b
+q)2015.01.01<2015.02m
+1b
+q)12:00:00=12:00:00.000
+1b
+q)`a="a"                    / symbol vs char
+'type
+q)42<>0x42                  / <> = not equal
+1b
+q)not 42=98.6               / what <> actually does
+1b
+q)r:1%3
+q)2=r+r+r+r+r+r             / floats are compared with a tolerance
+1b
+```
+
+**`not`**: "is it zero?" It works on any value with an underlying number (not symbols).
+
+```q
+q)not 0b
+1b
+q)not 1b
+0b
+q)not 42
+0b
+q)not 0
+1b
+q)not 0xff
+0b
+q)not 98.6
+0b
+q)not "*"
+0b
+q)not " "                   / a space is 32, not 0
+0b
+q)not "\000"                / the char with code 0
+1b
+q)not 2000.01.01            / 0 = midnight at 2000.01.01
+1b
+q)not 2014.01.01
+0b
+q)not 2000.01.01T00:00:00.000000000
+1b
+q)not 2000.01m
+1b
+q)not 00:00:00
+1b
+q)not 12:00:00.000000000
+0b
+```
+
+**Ordering: `<` `<=` `>` `>=`**
+
+```q
+q)4<42
+1b
+q)4h>0x2a                   / 0x2a = 42
+0b
+q)-1.4142<99i
+1b
+q)2000.01.01<2000.01.01D00:00:00.000000001
+1b
+q)2015.01.01<2015.02m
+1b
+q)12:00:01>12:00:00.000
+1b
+q)"A"<"Z"                   / chars compare by ASCII code
+1b
+q)"a"<"Z"                   / lower case comes after upper case
+0b
+q)"A"<"O"
+1b
+q)"?"<"?"
+0b
+q)16 16#"c"$til 256         / the whole ASCII table as a 16×16 grid
+q)`a<`b                     / symbols: alphabetical order
+1b
+q)`abc<`aba
+0b
+```
+
+**On lists**: they return a boolean list
+
+```q
+q)2 1 3=1 2 3
+001b
+q)10 20 30<=30 20 10
+110b
+q)2=1 2 3
+010b
+q)"zaphod"="Arthur"
+000100b
+q)`a`b`a`d=`a`d`a`b
+1010b
+```
+
+### 4.4 Arithmetic: `+` `-` `*` `%`
+
+| Symbol | Name | Example |
+|---|---|---|
+| `+` | add | `42+67` |
+| `-` | subtract | `42.0-5.3456` |
+| `*` | multiply | `2h*3h` |
+| `%` | divide (`/` is used for comments) | `42%6` |
+
+```q
+q)2+3
+5
+q)a:6
+q)b:7
+q)b-a
+1
+q)a*b
+42
+q)4%2                       / division ALWAYS returns a float
+2f
+q)6*3+4
+42
+```
+
+**Type promotion**: booleans and bytes become int, and the result is the narrowest type that fits both
+
+```q
+q)1b+1b                     / not modulo 2
+2i
+q)42*1b
+42
+q)5i*0x2a
+210i
+q)6+7.0                     / any float → float
+13f
+q)1.0+1b
+2f
+q)6.0*7.0e
+42f
+```
+
+**Overflow isn't trapped**: it wraps around
+
+```q
+q)9223372036854775806+4
+-9223372036854775806
+q)2*5223372036854775800
+-8000000000000000016
+q)-9223372036854775806-4
+9223372036854775806
+```
+
+**There's no unary minus**. `-` only marks a negative literal, so use `neg`:
+
+```q
+q)-42
+-42
+q)a:42
+q)-a
+'-
+q)neg a
+-42
+```
+
+**On lists**
+
+```q
+q)1.0+10 20 30
+11 21 31f
+q)10 20 30%1 2 3
+10 10 10f
+q)100 200 300+1b
+101 201 301
+q)1+(100 200;1000 2000)
+101 201
+1001 2001
+```
+
+### 4.5 Greater `|` and Lesser `&`
+
+`|` is max, which is the same as **or** for booleans. `&` is min, which is the same as **and** for booleans. They work on anything with an underlying number, but **not** symbols or GUIDs.
+
+```q
+q)42|43
+43
+q)98.6&101.9
+98.6
+q)0b|1b
+1b
+q)1b&0b
+0b
+q)42|0x2b                   / 0x2b = 43
+43
+q)"a"|"z"
+"z"
+q)`a|`z
+'type
+q)2|0 1 2 3 4               / a floor of 2
+2 2 2 3 4
+q)11010101b&01100101b       / bitwise and
+01000101b
+q)"zaphod"|"arthur"         / max of each pair of chars
+"zrthur"
+q)1b or 0b                  / readable aliases
+1b
+q)1b and 0b
+0b
+q)42 or 43
+43
+```
+
+### 4.6 Amend `op:`: update in place (like `x += 2` in C or Java)
+
+```q
+q)x:42
+q)x+:1
+q)x
+43
+q)a:43
+q)a-:1
+q)a
+42
+q)a&:21                     / any operator works: a = a & 21
+q)a
+21
+q)x                         / in a fresh session, x doesn't exist yet
+'x
+q)x+:42                     / amend still works on an unassigned variable
+q)x
+42
+```
+
+**With lists and indexing**
+
+```q
+q)L:100 200 300 400
+q)L[1]+:99
+q)L
+100 299 300 400
+q)L[1 3]-:1
+q)L
+100 298 300 399
+q)L1:(1 2 3; 10 20 30)
+q)L1[;2]+:100               / column 2 of every row
+q)L1
+1  2  103
+10 20 130
+q)L:1 2 3
+q)L,:4                      / idiom: append in place
+q)L
+1 2 3 4
+q)L,:100 200
+q)L
+1 2 3 4 100 200
+q)L:1.1 2 2 3.3
+q)L[1]+:100                 / +: promotes the type: fine
+q)L,:100                    / ,: needs an exact type match (long into float)
+'type
+```
+
+### 4.7 Exponentials: `sqrt` `exp` `log` `xexp` `xlog`
+
+They return floats, or null when the result is undefined.
+
+```q
+q)sqrt 2
+1.414214
+q)sqrt 42.4
+6.511528
+q)sqrt 1b
+1f
+q)sqrt -2
+0n
+q)exp 1                     / e^x
+2.718282
+q)exp 4.2
+66.68633
+q)exp -12i
+6.144212e-06
+q)1e10                      / this e is scientific notation: ten billion
+1e+10
+q)log 1                     / natural log
+0f
+q)log 42.0
+3.73767
+q)log .0001
+-9.21034
+q)log -1
+0n
+q)2 xexp 5                  / x to the power y
+32f
+q)-2 xexp .5
+0n
+q)2 xlog 32                 / log of y in base x
+5f
+q)2 xlog -1
+0n
+```
+
+- **Naming convention:** a unary function `f` often has a binary version `xf`, e.g. `exp` → `xexp`, `log` → `xlog`, and also `asc` → `xasc`, `bar` → `xbar`.
+
+### 4.8 More numeric functions
+
+**`div` (integer division, rounding down) and `mod` (remainder)**. The divisor should be positive.
+
+```q
+q)7 div 2
+3
+q)7 div 2.5
+2
+q)-7 div 2                  / rounds DOWN, not toward zero
+-4
+q)-7 div 2.5
+-3
+q)7 div -2                  / -4 in later versions
+0N
+q)3 4 5 div 2
+1 2 2
+q)7 div 2 3 4
+3 2 1
+q)3 4 5 div 2 3 4
+1 1 1
+q)7 mod 2
+1
+q)7 mod 2.5
+2f
+q)-7 mod 2                  / x - y*(x div y): always ≥ 0 for a positive y
+1
+q)-7 mod 2.5
+0.5
+q)7 mod -2                  / -1 in later versions
+0N
+q)3 4 5 mod 2
+1 0 1
+q)7 mod 2 3 4
+1 1 3
+q)3 4 5 mod 2 3 4
+1 1 1
+```
+
+- **Gotcha:** `%` is **divide** in q, not modulus. Use `mod` for the remainder.
+
+**`signum`**: 1i, -1i or 0i
+
+```q
+q)signum 42
+1i
+q)signum -42.0
+-1i
+q)signum 1b
+1i
+q)signum 0
+0i
+q)signum 1999.12.31         / temporal values use their underlying count (-1)
+-1i
+q)signum 12:00:00.000000000
+1i
+```
+
+**`reciprocal`**: 1 divided by x
+
+```q
+q)reciprocal 0.02380952
+42.00001
+q)reciprocal 0.0
+0w
+q)reciprocal -0.0
+-0w
+```
+
+**`floor` and `ceiling`**: return a long
+
+```q
+q)floor 4.2
+4
+q)floor 4
+4
+q)floor -4.2
+-5
+q)x:4.242
+q)0.01*floor 100*x          / truncate to 2 decimal places
+4.24
+q)ceiling 4.2
+5
+q)ceiling 4
+4
+q)ceiling -4.2
+-4
+q)floor 4h                  / old versions only; newer versions accept shorts
+'type
+```
+
+**`abs`**
+
+```q
+q)abs 42
+42
+q)abs -42
+42
+q)abs 1b                    / booleans become int
+1i
+```
+
+### 4.9 Temporal values: integer counts underneath, with no time zones
+
+```q
+q)`int$1999.12.31
+-1i
+q)`int$2013.01m
+156i
+q)`int$12:00:00.123
+43200123i
+q)`long$12:00:00.123456789
+43200123456789
+```
+
+**Comparing across types**: q converts to the finest unit first
+
+```q
+q)2000.01.02=2000.01.02D00:00:00.000000000
+1b
+q)`int$2000.01.02           / the raw counts differ...
+1i
+q)`long$2000.01.02D02:00:00.000000000
+93600000000000
+q)`timestamp$2001.01.02     / ...so q converts with a cast, then compares
+2001.01.02D00:00:00.000000000
+q)2000.01.01<2000.01.01D12:00:00.000000000
+1b
+```
+
+**Arithmetic**
+
+```q
+q)2000.01.01=0              / against numbers: uses the underlying count
+1b
+q)12:00:00=12*60*60
+1b
+q)1999.12.31<0
+1b
+q)2014.12.31+1              / temporal + integer → same temporal type
+2015.01.01
+q)2015.01.01+til 31         / every day in January
+2015.01.01 2015.01.02 .. 2015.01.31
+q)12:00:00+1
+12:00:01
+q)12:00:00+01:00:00         / the right side is treated as a duration
+13:00:00
+q)2015.01.01+12:00:00.000000000   / date + timespan → timestamp
+2015.01.01D12:00:00.000000000
+q)2001.01.01-2000.01.01     / day-based types: difference = int count
+366i
+q)2015.06m-2015.01m
+5i
+q)2015.01.01D00:00:00.000000000-2014.01.01D00:00:00.000000000
+365D00:00:00.000000000      / types with a time part: difference = a span
+q)12:00:00-11:00:00
+01:00:00
+q)12:00-11:00
+01:00
+```
+
+### 4.10 Infinities and nulls in operations
+
+- Float infinities and nulls behave **correctly in maths** (IEEE).
+- Integer infinities behave correctly in **comparisons** only. In arithmetic they act like their bit patterns (`0W` = the largest long).
+- An infinity equals only itself. **All nulls are equal** (`=`), but nulls of different types **don't match** (`~`).
+
+| Value | Bits |
+|---|---|
+| `0Wh` | `0111111111111111b` |
+| `-0Wh` | `1000000000000001b` |
+| `0Wi` | `0` followed by 31 `1`s |
+| `0W` | `0` followed by 63 `1`s |
+
+```q
+q)(0%0)=0%0                 / NaN equals NaN (unlike C)
+1b
+q)not 0W                    / not = "is it 0?" → no for every infinity and null
+0b
+q)not -0w
+0b
+q)not 0N
+0b
+q)neg 0W                    / neg flips infinities...
+-0W
+q)neg -0w
+0w
+q)neg 0N                    / ...but leaves nulls alone
+0N
+```
+
+**Ordering:** null < −infinity < normal values < +infinity. Nulls of different types can't be compared (any comparison gives `0b`). Positive infinities by width: short < int < long < real < float.
+
+```q
+q)42<0W
+1b
+q)-0w<42.0
+1b
+q)-0w<1901.01.01
+1b
+q)-0w<0w
+1b
+q)0W<0w                     / long infinity < float infinity
+1b
+q)-0w<0W
+1b
+q)-10000000<0N              / null is the smallest
+0b
+q)0N<42i
+1b
+q)0n<-0w
+1b
+q)`a<`                      / the null symbol is less than any symbol
+0b
+q)42|0W
+0W
+q)-42&0N
+0N
+q)0w|0n
+0w
+q)-0w&0n
+0n
+q)0n|0N                     / 0N is promoted to float null
+0n
+q)0Wi&0W                    / the int infinity becomes an ordinary long, the largest int value
+2147483647
+```
+
+### 4.11 Alias `::`: a lazy, cached ("memoized") expression
+
+`b::expr` (outside a function) stores the **expression**, not its value. It's evaluated when you read `b`, and only re-evaluated if one of its variables has changed. It's like a spreadsheet formula.
+
+```q
+q)a:42
+q)b::a                      / alias: follows a
+q)c:a                       / ordinary assignment: a copy of the value now
+q)a:43
+q)b
+43
+q)c
+42
+q)w::(x*x)+y*y
+q)x:3
+q)y:4
+q)w
+25
+q)y:5
+q)w
+34
+```
+
+**`0N!x`**: prints `x` and returns it unchanged. Useful for seeing **when** something is evaluated.
+
+```q
+q)w::(0N!x*x)+y*y
+q)x:3
+q)y:4
+q)w                         / first read → evaluated (prints 9)
+9
+25
+q)w                         / nothing changed → cached result, nothing printed
+25
+q)y:6
+q)w                         / y changed → evaluated again
+9
+45
+```
+
+**Alias vs function**
+
+```q
+q)fu:{(x*x)+y*y}
+q)fu[3;4]
+25
+```
+
+- A function gets its arguments when you call it, and it **recalculates every time**.
+- An alias uses whatever the variables hold **when it's read**, and it **caches** the result.
+
+**Dependencies: `.z.b`** (also `\b`)
+
+```q
+q)w::(x*x)+y*y
+q).z.b                      / each variable → the aliases that depend on it
+x| w
+y| w
+q)u::w*w                    / an alias of an alias → a chain
+q).z.b
+x| w
+y| w
+w| u
+q)x:3
+q)y:4
+q)u
+625
+q)x::u                      / a circular dependency is detected
+q)x
+'loop
+```
+
+**Views**: an alias defined by a query
+
+```q
+q)t:([]c1:`a`b`c`a;c2:20 15 10 20;c3:99.5 99.45 99.42 99.4)
+q)v::select sym:c1,px:c3 from t where c1=`a
+q)v
+sym px
+--------
+a   99.5
+a   99.4
+q)update c3:42.0 from `t where c1=`a       / `t (with a backtick) = update t in place
+`t
+q)v                                        / the view picks up the change
+sym px
+------
+a   42
+a   42
+q).z.b
+t| v
+```
+
+- You can build complex dependency graphs this way, and **unmaintainable code** just as easily.
+
+## 5. Dictionaries
+
+A dictionary maps a **list of keys** to a **list of values** of the same count, `keys!values`. Its type is `99h`. It's stored as two lists, like a Python `dict` but **ordered**.
+
+### 5.1 Basics
+
+```q
+q)10 20 30!1.1 2.2 3.3
+10| 1.1
+20| 2.2
+30| 3.3
+q)`a`b`c!100 200 300
+a| 100
+b| 200
+c| 300
+q)(`Arthur`Dent; `Zaphod`Beeblebrox; `Ford`Prefect)! 100 42 150    / keys can be lists
+Arthur Dent      | 100
+Zaphod Beeblebrox| 42
+Ford Prefect     | 150
+q)1001 1002 1003!(`Arthur`Dent; `Zaphod`Beeblebrox; `Ford`Prefect)
+1001| Arthur Dent
+1002| Zaphod Beeblebrox
+1003| Ford Prefect
+q)d:`a`b`c!100 200 300
+q)key d
+`a`b`c
+q)value d
+100 200 300
+q)count d
+3
+q)(`u#`a`b`c)!10 20 30       / `u# = unique keys → a hash table, so faster lookup
+a| 10
+b| 20
+c| 30
+q)(`a`b`c!10 20 30)~`a`c`b!10 30 20   / order matters
+0b
+```
+
+- Uniqueness isn't enforced, but lookup only ever sees the **first** occurrence of a key.
+
+**Empty and singleton dictionaries**
+
+```q
+q)()!()                              / general empty (prints nothing)
+q)(`symbol$())!`float$()             / typed empty
+q)(enlist `x)!enlist 42              / singleton: enlist both sides
+x| 42
+q)`x!42                              / NOT a dictionary (it's an enumeration value)
+`x!42i
+```
+
+**Lookup**: like indexing
+
+```q
+q)d:`a`b`c!10 20 30
+q)d[`a]
+10
+q)d `b
+20
+q)d[`x]                              / missing key → null of the first value's type
+0N
+q)d[`a`c]                            / a list of keys → a list of values
+10 30
+q)ks:`a`c
+q)d ks
+10 30
+```
+
+**Reverse lookup with `?`**: value → its first key
+
+```q
+q)10 20 30 10 40?10                  / on a list: the index
+0
+q)d:`a`b`c`a!10 20 30 10
+q)d?10
+`a
+q)d?40                               / not found → null of the key type
+`
+```
+
+**Dictionary vs list**
+
+```q
+q)L:10 20 30
+q)d:0 1 2!10 20 30
+q)d 0                                / behaves like L 0
+10
+q)d 1 2
+20 30
+q)d~L
+0b
+```
+
+- Unlike a list, a dictionary can be **extended by assignment**, which makes it useful as a sparse list.
+
+**Duplicate keys and values**
+
+```q
+q)ddup:`a`b`a`c!10 20 30 20
+q)ddup[`a]                           / the first `a only
+10
+q)ddup?30
+`a
+q)ddup?20                            / the first key with value 20
+`b
+q)where ddup=20                      / ALL keys with value 20
+`b`c
+```
+
+**Non-simple keys and values**
+
+```q
+q)d:(`a`b; `c`d`e; enlist `f)!10 20 30
+q)d `f
+30
+q)d?20
+`c`d`e
+q)d:`a`b`c!(10 20; 30 40 50; enlist 60)
+q)d `b
+30 40 50
+q)d?30 40 50
+`b
+q)d?enlist 60
+`c
+q)dwhackey:(1 2; 3 4 5; 6; 7 8)!10 20 30 40      / atom 6 has a different shape
+q)dwhackey 1 2
+10
+q)dwhackey 6                         / lookup fails at the first item with a different shape
+0N
+q)dwhackval:10 20 30 40!(1 2; 3 4 5; 6; 7 8)
+q)dwhackval?3 4 5
+20
+q)dwhackval?6
+0N
+```
+
+### 5.2 Operations on dictionaries
+
+**Amend and upsert**: `d[k]:v` updates the key if it exists, and **inserts** it if not ("upsert")
+
+```q
+q)d:`a`b`c!10 20 30
+q)d[`b]:42                           / update
+q)d[`x]:100                          / insert
+q)d
+a| 10
+b| 42
+c| 30
+x| 100
+```
+
+- Tables and keyed tables are dictionaries, so **upsert** behaviour runs all through kdb+.
+
+**Sub-dictionary with `#`**
+
+```q
+q)d:`a`b`c!10 20 30
+q)d `a`c                             / lookup → values only
+10 30
+q)`a`c#d                             / take → keys and values
+a| 10
+c| 30
+q)(enlist `c)#d
+c| 30
+q)ddup:`a`b`a`c!10 20 30 20
+q)`a`c#ddup                          / duplicates: only the first is taken
+a| 10
+c| 20
+q)dns:(`arthur`dent; `ford`prefect; `zaphod`beebelbrox)!100 150 42
+q)(`arthur`dent; `zaphod`beebelbrox)#dns
+arthur dent      | 100
+zaphod beebelbrox| 42
+```
+
+**Removing entries with `_`** (or `cut`)
+
+```q
+q)d:`a`b`c!10 20 30
+q)`a`c _ d
+b| 20
+q)(enlist `b) _ d
+a| 10
+c| 30
+q)d:`a`b`c`a!10 20 30 40
+q)`a`c _ d                           / removes ALL occurrences
+b| 20
+q)`x`a _ d                           / a missing key is ignored
+b| 20
+c| 30
+q)d:`a`b`c!10 20 30
+q)`a`b`c _ d                         / everything removed → a typed empty dictionary
+q).Q.s1 `a`b`c _ d
+"(`symbol$())!`long$()"
+q)`a`c cut d                         / cut = the same thing
+b| 20
+q)d _ `b                             / dict on the left, one key on the right (rarely used)
+a| 10
+c| 30
+```
+
+- **Gotcha:** put a space before `_` when its left side is a variable. `_` is allowed in names, so `x_d` would be read as one name.
+
+**Functions apply to the values**
+
+```q
+q)d:`a`b`c!10 20 30
+q)neg d
+a| -10
+b| -20
+c| -30
+q)2*d
+a| 20
+b| 40
+c| 60
+q)d=20
+a| 0
+b| 1
+c| 0
+q)f:{x*x}
+q)f d
+a| 100
+b| 400
+c| 900
+q)d1:`a`b`c!1 2 3
+q)d2:`a`b`c!10 20 30
+q)d1+d2                              / same keys → value with value
+a| 11
+b| 22
+c| 33
+q)d2:`b`c`d!20 30 40
+q)d1+d2                              / different keys → union of keys; unmatched values carried over
+a| 1
+b| 22
+c| 33
+d| 40
+```
+
+**Join `,`**: the right side wins on common keys (this is upsert)
+
+```q
+q)d1:`a`b`c!10 20 30
+q)d2:`x`y!40 50
+q)d1,d2
+a| 10
+b| 20
+c| 30
+x| 40
+y| 50
+q)d2:`a`b`c!100 200 300
+q)d1,d2
+a| 100
+b| 200
+c| 300
+q)d2:`c`d!300 400
+q)d1,d2                              / the same as d1[`c]:300; d1[`d]:400
+a| 10
+b| 20
+c| 300
+d| 400
+q)d2,d1                              / not commutative: order matters
+c| 30
+d| 400
+a| 10
+b| 20
+```
+
+**Coalesce `^`**: like `,`, but a null on the right doesn't overwrite
+
+```q
+q)d1:`a`b`c!10 0N 30
+q)d2:`b`c`d!200 0N 400
+q)d1^d2
+a| 10
+b| 200
+c| 30
+d| 400
+```
+
+**Arithmetic and comparisons**
+
+```q
+q)d1:`a`b`c!10 20 30
+q)d2:`b`c`d!200 300 400
+q)d1+d2
+a| 10
+b| 220
+c| 330
+d| 400
+q)(`a`b`c!10 20 30)=`b`c`d!20 300 400     / missing keys → compared with null
+a| 0
+b| 1
+c| 0
+d| 0
+q)(`a`b`c!0N 20 30)=`b`c`d!20 300 0N      / null vs a missing key → 1b (all nulls are equal)
+a| 1
+b| 1
+c| 0
+d| 1
+q)(`a`b`c!10 20 30)<`b`c`d!20 300 400
+a| 0
+b| 0
+c| 1
+d| 1
+```
+
+### 5.3 Column dictionaries: the basis of tables
+
+Symbol keys → same-length lists (the columns): `` `c1...`cn!(v1;...;vn) ``.
+
+```q
+q)`c1`c2!(`a`b`c; 10 20 30)
+c1| a b c
+c2| 10 20 30
+q)travelers:`name`iq!(`Dent`Beeblebrox`Prefect;42 98 126)
+q)travelers
+name| Dent Beeblebrox Prefect
+iq  | 42   98         126
+q)travelers[`name]                   / a column
+`Dent`Beeblebrox`Prefect
+q)travelers[`name][1]
+`Beeblebrox
+q)travelers[`iq][2]
+126
+q)travelers[`name; 1]                / at depth: [column; row]
+`Beeblebrox
+q)travelers[`iq; 2]
+126
+q)travelers[; 2]                     / one row across every column → a dictionary
+name| `Prefect
+iq  | 126
+```
+
+- The indexing is **backwards** (column first, then row). `flip` fixes that.
+
+**One column**: enlist both sides
+
+```q
+q)dc1:(enlist `c)!enlist 10 20 30
+q)dc1
+c| 10 20 30
+q)`c!1 2 3                           / not a valid (column) dictionary
+```
+
+### 5.4 Flipping a column dictionary → a table
+
+`flip` on a nested list swaps the two index positions (and copies the data):
+
+```q
+q)L:(10 20 30; 100 200 300)
+q)flip L
+10 100
+20 200
+30 300
+q)M:flip L
+q)L[0;1]
+20
+q)M[1;0]
+20
+```
+
+`flip` on a column dictionary gives a **table**, indexed as `[row; column]`:
+
+```q
+q)dc:`c1`c2!(`a`b`c; 10 20 30)
+q)t:flip dc
+q)t
+c1 c2
+-----
+a  10
+b  20
+c  30
+q)dc[`c1; 0]                         / dict: [column; row]
+`a
+q)t[0; `c1]                          / table: [row; column]
+`a
+q)t[1; `c1]
+`b
+q)t[2; `c1]
+`c
+q)dc[`c1;]
+`a`b`c
+q)t[;`c1]                            / a whole column
+`a`b`c
+q)dc[; 0]
+c1| `a
+c2| 10
+q)t[0;]                              / a whole row → a dictionary
+c1| `a
+c2| 10
+q)dc[`c2; 1]
+20
+q)t[1; `c2]                          / one field
+20
+q)t[0]                               / a table is a list of row dictionaries
+c1| `a
+c2| 10
+q)t[1]
+c1| `b
+c2| 20
+q)t[2]
+c1| `c
+c2| 30
+q)dc~flip flip dc
+1b
+q)dc~flip t                          / flipping a table gives back the column dictionary
+1b
+```
+
+- Flipping a column dictionary **doesn't move any data**. A table is still stored by column, and only the order of the index positions is swapped. That's why column operations on tables are fast.
+
+## 6. Functions
+
+A function is `{[params] e1; e2; ...}`. The parameters are optional and untyped, and the **last expression is the return value**. A function is a **value** like any other, and it's anonymous until you assign it to a name. Because a function can change globals, q isn't a pure functional language.
+
+### 6.1.1 Function Definition
+
+```q
+q){[x] x*x}                 / definition only: the console echoes it
+{[x] x*x}
+q){[x] x*x}[3]
+9
+q)f:{[x] x*x}               / assign it to a name
+q)f[3]
+9
+```
+
+### 6.1.2 Notation and Terminology
+
+```q
+q)a:2*3;6*7                 / ; separates statements: left to right, the last one is shown
+42
+q)a
+6
+q){[] 42}                   / nullary (no parameters): pure, a constant
+{[] 42}
+q){[] a*a}                  / nullary, impure: reads the global a
+{[] a*a}
+q){[x] x*x}
+q){[x;y] a:x*x; b:y*y; r:a+b; r}
+q){[x] :x*x}                / :x returns early (unnecessary here, and discouraged)
+q){[x] a:1; :x*x; b:3}      / b:3 is dead code
+```
+
+- Statements **across** `;` run left to right. **Inside** a statement, evaluation is right to left.
+- `;` is a **separator, not a terminator**. A trailing `;` returns nothing.
+- **Valence** (also called rank) is the number of parameters. The maximum is **8**; pass a list or dictionary if you need more.
+- Keep functions short: refactor anything over about 20 statements.
+- q is **not ambivalent**: a function never changes behaviour based on how many arguments it gets (that's why `neg` and `-` are separate). It does change behaviour based on type, sign and shape.
+
+### 6.1.3 Function Application
+
+```q
+q){[x] x*x}[3]
+9
+q)f:{[x] x*x}
+q)f[4]
+16
+q){[x;y] x+y}[3;4]
+7
+q)g:{[x;y] x+y}
+q)g[3;4]
+7
+q)f[0N!3+1]                 / strict: the argument is evaluated first (0N! prints it)
+4
+16
+q){[x] x*x}[3;4]            / too many arguments
+'rank
+q)const42:{[] 42}
+q)const42[]
+42
+q)const42[98.6]             / a nullary function ignores its argument
+42
+```
+
+- Too **many** arguments gives `'rank`. Too **few** gives a projection (6.4).
+
+### 6.1.4 Functions with No Return Value
+
+```q
+q)fvoid:{[x] `a set x;}     / trailing ; = "void"
+q)fvoid 42
+q)
+q).Q.s1 fvoid 42            / it really returns the nil item
+"::"
+```
+
+- The beginner bug is ending **every** line with `;` (as in Java), so the function returns `::`.
+
+### 6.1.5 Prefix Syntax (no brackets, unary only)
+
+```q
+q){[x] 2*x} 42
+84
+q)f:{[x] x*x}
+q)f 5
+25
+```
+
+### 6.1.6 Application of a Name
+
+```q
+q)f:{x*x}
+q)f[5]
+25
+q)`f[5]                     / call the global by its symbol
+25
+q)`f 5
+25
+q).my.name.space.f:{2*x}
+q)`.my.name.space.f[5]
+10
+```
+
+- This works because globals are stored as name → value in a dictionary. It **doesn't work for locals**.
+- It's like Python's `globals()["f"](5)`. It's used in IPC (``h (`f;6;7)``) and in callbacks.
+
+### 6.1.7 Implicit Parameters `x` `y` `z`
+
+```q
+{[x] x*x}     ≡  {x*x}
+{[x;y] x+y}   ≡  {x+y}
+q)g:{x+z}                   / uses z, so valence is 3
+q)g[1;2]                    / still waiting for the 3rd argument: a projection
+{x+z}[1;2]
+q)g[1;2;3]                  / y is required but ignored
+4
+q)evil:{[y;z;x] ...}        / don't do this!
+```
+
+### 6.1.8 Anonymous Functions and Lambdas (dynamic dispatch)
+
+```q
+q)powers:({1}; {x}; {x*x}; {x*x*x})
+q)selected:2
+q)powers[selected]
+{x*x}
+```
+
+### 6.1.9 The Identity Function `::`
+
+```q
+q)::[42]
+42
+q)::[`a`b`c]
+`a`b`c
+q):: 42                     / error: a bare :: can't be used prefix
+'
+q)(::) 42
+42
+```
+
+### 6.1.10 Functions Are Data
+
+```q
+q)(1; 98.6; {x*x})
+1
+98.6
+{x*x}
+q)f:{x*x}
+q)(f; neg)
+{x*x}
+-:                          / neg displays as -: (unary minus)
+q)(f; neg)[0]
+{x*x}
+q)(f; neg)[1; 5]            / item 1 is neg, then neg 5
+-5
+q)apply:{x y}               / higher-order: x is a function, applied to y
+q)sq:{x*x}
+q)apply[sq; 5]
+25
+```
+
+### 6.2 Call-by-Name
+
+```q
+q)a:42
+q)get `a                    / pass the NAME of a global
+42
+q)`a set 43
+`a                          / call-by-name functions return the name, so they chain
+q)a
+43
+```
+
+- Call-by-value copies the data. Call-by-name avoids the copy for big data.
+- `` `a `` (backtick) is a return value. `'a` (single quote) is an **error**.
+
+### 6.3.1 Local and Global Variables
+
+```q
+q)f:{a:42; a+x}             / a is local (max 24 locals)
+q)f:{[p1] a:42; helper:{[p2] a*p2}; helper p1}
+q)f 5                       / NO lexical scoping: helper can't see a
+{[p2] a*p2}
+'a
+q)f:{[p1] a:42; helper:{[a; p2] a*p2}[a;]; helper p1}   / fix: pass a in with a projection
+q)f 5
+210
+q)b:7
+q)f:{b*x}                   / globals are visible inside (max 32 per function)
+q)f[6]
+42
+```
+
+- Locals exist only while the function runs. There are no static locals, they can't be used with call-by-name, and there are **no closures**, unlike Python and JavaScript.
+
+### 6.3.2 Assigning Globals Inside a Function
+
+```q
+q)b:6
+q)f:{b::7; x*b}             / :: assigns the global...
+q)f[6]
+42
+q)b
+7
+q)b:6
+q)f:{b:42; b::x; b}         / ...unless a local with the same name exists
+q)f[98]
+98
+q)b
+6                           / the global is untouched
+q)a:42
+q)f:{a:98.6; `a set x}      / use set: it always assigns the global
+q)f 43
+`a
+q)a
+43
+```
+
+### 6.4.1 Function Projection (partial application)
+
+```q
+q)add:{x+y}
+q)add[42;]                  / leave a slot empty
+{x+y}[42;]
+q)add[42;][3]
+45
+q)g:add[42;]
+q)g[3]
+45
+q)add3:{x+y+z}
+q)add3[2][3][4]             / currying
+9
+q)mystery:f[2]              / bad style: is f unary? keep the ;  →  f[2;;]
+q){x+y}[42;][3]
+45
+q){x+y}[42;] 3
+45
+q)f:{x-y}
+q)g:f[42;]
+q)g
+{x-y}[42;]
+q)g[6]
+36
+q)f:{x+y}                   / redefine f...
+q)g
+{x-y}[42;]                  / ...the projection keeps the OLD body
+q)g[6]
+36
+```
+
+- This is like Python's `functools.partial`.
+
+### 6.4.2 Operator Projection
+
+```q
+q)(7*) 6                    / fix the LEFT operand inside parentheses
+42
+q)-[;42] 98                 / fix the right operand: use prefix form (-42 would just be a number)
+56
+q)(7*)6
+42
+q)-[;42]98
+56
+```
+
+### 6.4.3 Multiple Projections
+
+```q
+q){x+y+z}[1;;3]
+{x+y+z}[1;;3]
+q){x+y+z}[1;;3] 2
+6
+q){x+y+z}[1;;]
+{x+y+z}[1;;]
+q){x+y+z}[1;;][2;3]
+6
+q){x+y+z}[1;;][;3]
+{x+y+z}[1;;][;3]
+q){x+y+z}[1;;][;3] 2
+6
+q){x+y+z}[;;3][1;]          / any order
+{x+y+z}[;;3][1;]
+q){x+y+z}[;;3][1;] 2
+6
+```
+
+### 6.5 Everything Is a Map
+
+A list, a dictionary and a function all map input → output, so they use the **same syntax**.
+
+```q
+q)L:0 1 4 9 16 25 36
+q)f:{x*x}
+q)L[2]
+4
+q)L 2
+4
+q)f[2]
+4
+q)f 2
+4
+q)L:10 20 30 40 50          / 6.5.2: a list in gives a list out
+q)L[2 5]
+30 0N
+q)I:2 5
+q)L I
+30 0N
+q)d:`a`b`c!10 20 30
+q)ks:`a`c
+q)d ks
+10 30
+q)f[2 5]
+4 25
+q)f I
+4 25
+q)a:(1 2 3; 100 200)        / 6.5.3: indexing at depth = a multi-argument map
+q)a[1;0]                    / first index goes down, second goes across
+100
+q)d:`a`b!(1 2 3; 100 200)
+q)d[`a;1]
+2
+q)m:(10 20 30; 100 200 300) / 6.5.4: an elided index = a projection
+q)m[1;2]
+300
+q)L:m[;2]
+q)L
+30 300
+q)L[1]
+300
+q)10 20 30 40[100]          / 6.5.5: out of bounds → null (no exception)
+0N
+q)`a`b`c[-1]
+`
+q)(1.1; 1; `1)[3]           / null of the first item's type
+0n
+q)d:`a`b`c!10 20 30
+q)d[`x]                     / missing key → null (Python: KeyError)
+0N
+```
+
+### 6.6 Atomic Functions
+
+An atomic function goes down to the atoms and applies there. There's no loop, and **the output has the same shape as the input**.
+
+```q
+q)neg 10
+-10
+q)neg 10 20 30
+-10 -20 -30
+q)neg (10 20 30; 40 50)
+-10 -20 -30
+-40 -50
+q)neg `a`b`c!10 20 30
+a| -10
+b| -20
+c| -30
+q)neg `a`b`c!(10 20; 30 40 50; 60)
+a| -10 -20
+b| -30 -40 -50
+c| -60
+q)10 20 30?10               / ? is atomic only on the RIGHT
+0
+q)10 20 30?10 20 30 40 50
+0 1 2 3 3                   / not found = count
+q)(enlist 10)?10
+0
+q)10 20?10
+0
+q)10 20 30 40 50?10
+0
+q)1+10                      / arithmetic is atomic on both sides: 4 cases
+11
+q)1+10 20 30
+11 21 31
+q)1 2 3+10
+11 12 13
+q)1 2 3+10 20 30            / like zip; lengths must match
+11 22 33
+q)f:{(x*x)+(2*x)-1}         / 6.6.3: atomic composed with atomic = atomic
+q)f 0
+-1
+q)f til 10
+-1 2 7 14 23 34 47 62 79 98
+q)pyth:{sqrt (x*x)+y*y}
+q)pyth[1; 1]
+1.414214
+q)pyth[1; 1 2 3]
+1.414214 2.236068 3.162278
+q)pyth[1 2 3; 1 2 3]
+1.414214 2.828427 4.242641
+```
+
+- `pyth` is √(x²+y²). It's built only from atomic pieces (`*`, `+`, `sqrt`), so it vectorises for free: atom+atom, atom+list (the atom is extended) and list+list (pairwise). It's like numpy, with no loop.
+- `(x*x)` needs parentheses. Without them, right-to-left evaluation reads it as `x*(x+y*y)`.
+
+### 6.7 Iterators
+
+| Iterator | Name | Similar to |
+|---|---|---|
+| `each` | Each (unary) | `map` |
+| `'` | Each (binary) | `zip` + map |
+| `\:` | Each Left | loop over the left argument |
+| `/:` | Each Right | loop over the right argument |
+| `/` | Over | `reduce`, `for`, `while` |
+| `\` | Scan | running reduce (`itertools.accumulate`) |
+| `':` | Each Prior | each item with its previous item |
+
+### 6.7.1 Unary `each`
+
+```q
+q)neg (1 2 3; 4 5)
+-1 -2 -3
+-4 -5
+q)count 10 20 30            / aggregate: top level only
+3
+q)count (10 20 30; 40 50)
+2
+q)count each (10 20 30; 40 50)
+3 2
+q)each[count] (10 20 30; 40 50)
+3 2
+q)(count each) each ((1 2 3; 3 4); (100 200; 300 400 500))   / one level deeper
+3 2
+2 3
+q)each[each[count]] ((1 2 3; 3 4); (100 200; 300 400 500))
+3 2
+2 3
+q)count (1 2 3; 10 20 30)
+2
+q)count each (1 2 3; 10 20 30)
+3 3
+q)(count each) each (1 2 3; 10 20 30)
+1 1 1
+1 1 1
+q)reverse "live"
+"evil"
+q)reverse ("life"; "the"; "universe"; "and"; "everything")
+"everything"
+"and"
+"universe"
+"the"
+"life"
+q)reverse each ("life"; "the"; "universe"; "and"; "everything")
+"efil"
+"eht"
+"esrevinu"
+"dna"
+"gnihtyreve"
+q)neg each (1 2 3; 4 5)     / works, but each isn't needed with an atomic function
+-1 -2 -3
+-4 -5
+q)enlist each 1001 1002 1004 1003    / vector → n×1 matrix
+1001
+1002
+1004
+1003
+q)flip enlist 1001 1002 1004 1003    / same, faster for big lists
+1001
+1002
+1004
+1003
+```
+
+### 6.7.2 Each `'` (pairwise, zip)
+
+```q
+q)1 2 3+10 20 30
+11 22 33
+q)"abc","de"
+"abcde"
+q)("abc"; "uv"),'("de"; "xyz")
+"abcde"
+"uvxyz"
+q)3,'4
+3 4
+q)("abc"; "uv"),'("de"; "xyz"; "uhoh")
+'length
+q)1,'10 20 30               / an atom is extended to match the list
+1 10
+1 20
+1 30
+q)1 2 3,'10
+1 10
+2 10
+3 10
+q)2#'("abcde"; "fgh"; "ijklm")
+"ab"
+"fg"
+"ij"
+q),'[("abc"; "uv"); ("de"; "xyz")]
+"abcde"
+"uvxyz"
+q)L1:(enlist `a; `b)
+q)L2:1 2
+q)L1,'L2                    / loses the enlist!
+`a 1
+`b 2
+q)flip (L1; L2)             / a reliable way to make pairs
+,`a 1
+`b 2
+q)t1:([] c1:1 2 3)
+q)t2:([] c2:`a`b`c)
+q)t1,'t2                    / side-by-side join of tables
+c1 c2
+-----
+1  a
+2  b
+3  c
+```
+
+### 6.7.3 Each Left `\:` and 6.7.4 Each Right `/:`
+
+```q
+q)1 2 3+10
+11 12 13
+q)("abc"; "de"; enlist "f") ,\: ">"    / each LEFT item with the whole right argument
+"abc>"
+"de>"
+"f>"
+q)10+1 2 3
+11 12 13
+q)"</" ,/: ("abc"; "de"; enlist "f")   / the whole left argument with each RIGHT item
+"</abc"
+"</de"
+"</f"
+q)"</",/:("abc"; "de"; enlist "f"),\:">"
+"</abc>"
+"</de>"
+"</f>"
+```
+
+- **Memory trick:** `\:` leans left, so it loops over the left argument. `/:` leans right, so it loops over the right argument.
+
+### 6.7.5 Cross Product
+
+```q
+q)1 2 3,/:\:10 20
+1 10 1 20
+2 10 2 20
+3 10 3 20
+q)raze 1 2 3,/:\:10 20
+1 10
+1 20
+2 10
+2 20
+3 10
+3 20
+q)1 2 3 cross 10 20         / built-in (Python: itertools.product)
+1 10
+1 20
+2 10
+2 20
+3 10
+3 20
+q)raze 1 2 3,\:/:10 20      / swap the iterators: the transposed order
+1 10
+2 10
+3 10
+1 20
+2 20
+3 20
+```
+
+### 6.7.6 Over `/` for Accumulation (fold / reduce)
+
+```q
+q)0 +/ 1 2 3 4 5 6 7 8 9 10        / left = initial accumulator; no space before /
+55
+q)addi:{0N!(x;y); x+y}             / x = accumulator, y = next item
+q)0 addi/ 1 2 3 4 5
+0 1
+1 2
+3 3
+6 4
+10 5
+15
+q)(+/) 1 2 3 4 5 6 7 8 9 10        / unary form: the first item is the accumulator
+55
+q)+/[0; 1 2 3 4 5 6 7 8 9 10]
+55
+q)+/[1 2 3 4 5 6 7 8 9 10]
+55
+q)(*/) 1 2 3 4 5 6 7 8 9 10        / prd
+3628800
+q)(|/) 7 8 4 3 10 2 1 9 5 6        / max
+10
+q)(&/) 7 8 4 3 10 2 1 9 5 6        / min
+1
+q)(|/) `long$()                    / empty list → the identity of max
+-0W
+q)(|/) `float$()
+-0w
+q)(,/)((1 2 3; 4 5); (100 200; 300 400 500))   / ,/ = raze (removes one level)
+1 2 3
+4 5
+100 200
+300 400 500
+q)raze ((1 2 3; 4 5); (100 200; 300 400 500))
+1 2 3
+4 5
+100 200
+300 400 500
+q)f:{2*x+y}                        / your own function works too
+q)100 f/ 1 2 3 4 5 6 7 8 9 10
+106472
+q)(f/) 1 2 3 4 5 6 7 8 9 10
+3560
+```
+
+- `+/` is `sum`, `*/` is `prd`, `|/` is `max` and `&/` is `min`.
+
+### 6.7.7 More Over: Iteration (unary f)
+
+```q
+q)fib:{x,sum -2#x}
+q)10 fib/ 1 1                      / n f/ x: run n times (for loop)
+1 1 2 3 5 8 13 21 34 55 89 144
+q)fib/[10; 1 1]
+1 1 2 3 5 8 13 21 34 55 89 144
+q)f:{-2+x*x}                       / f/ x: run until it converges (Newton for √2)
+q)secant:{[f;x;e] (f[x+e]-f x-e)%2*e}
+q){x-f[x]%secant[f; x; 1e-6]}/[1.5]
+1.414214
+q)newtcycle:{[xn] xn-((xn*xn*xn)+(-2*xn)+2)%-2+3*xn*xn}
+q)newtcycle/[0.0]                  / stops when it gets back to the start value (a cycle)
+1f
+q)newtcycle/[0]                    / DON'T: 0 vs 0f don't match (~) → infinite loop
+q)fib/[{1000>last x}; 1 1]         / pred f/ x: while loop
+1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987 1597
+```
+
+### 6.7.8 Scan `\` (running Over)
+
+```q
+q)0+\1 2 3 4 5 6 7 8 9 10
+1 3 6 10 15 21 28 36 45 55
+q)(*\)1 2 3 4 5 6 7 8 9 10
+1 2 6 24 120 720 5040 40320 362880 3628800
+q)(|\)7 8 4 3 10 2 1 9 5 6         / running max
+7 8 8 8 10 10 10 10 10 10
+q)(&\)7 8 4 3 10 2 1 9 5 6         / running min
+7 7 4 3 3 2 1 1 1 1
+q)100 f\1 2 3 4 5 6 7 8 9 10       / f:{2*x+y}
+202 408 822 1652 3314 6640 13294 26604 53226 106472
+q)(f\)1 2 3 4 5 6 7 8 9 10
+1 6 18 44 98 208 430 876 1770 3560
+q)\P 0                             / full float precision, to watch convergence
+```
+
+- All the Over variants (n times, converge, while) work with Scan too.
+
+### 6.7.9 Each Prior `':`
+
+```q
+q)100 -': 100 99 101 102 101       / current item (left) op previous item (right)
+0 -1 2 1 -1
+q)(-':)100 99 101 102 101          / unary: the first item comes through unchanged
+100 -1 2 1 -1
+q)deltas 100 99 101 102 101
+100 -1 2 1 -1
+q)(%':)100 99 101 102 101
+100 0.99 1.020202 1.009901 0.9901961
+q)ratios 100 99 101 102 101
+100 0.99 1.020202 1.009901 0.9901961
+q)sums deltas 100 99 101 102 101   / sums and deltas are inverses
+100 99 101 102 101
+q)deltas sums 100 99 101 102 101
+100 99 101 102 101
+q)deltas0:{first[x] -': x}         / for price changes: start at 0
+q)deltas0 100 99 101 102 101
+0 -1 2 1 -1
+q)(~':) 1 1 1 2 2 3 4 5 5 5 6 6    / same as the previous item?
+011010001101b
+q)not (~':) 1 1 1 2 2 3 4 5 5 5 6 6
+100101110010b
+q)differ 1 1 1 2 2 3 4 5 5 5 6 6   / 1b = a new run starts
+100101110010b
+q)L:1 1 1 2 2 3 4 5 5 5 6 6
+q)where differ L
+0 3 5 6 7 10
+q)(where differ L) cut L
+1 1 1
+2 2
+,3
+,4
+5 5 5
+6 6
+q)runs:(where differ L) cut L
+q)ct:count each runs
+q)runs where ct=max ct             / the longest runs
+1 1 1
+5 5 5
+q)runs where ct=max ct:count each runs:(where differ L) cut L
+1 1 1
+5 5 5
+q)L:9 8 7 11 10 12 13
+q)(where -0W>':L) cut L            / cut where it goes up → falling runs
+9 8 7
+11 10
+,12
+,13
+q)(where 0W<':L) cut L             / cut where it goes down → rising runs
+,9
+,8
+7 11
+10 12 13
+```
+
+- For the unary form, the first item's "previous" is the function's identity: 0 for `-` and 1 for `%`.
+- `-0W` and `0W` as the starting value make the first item always start a run. This is why q has integer infinities.
+
+### 6.8 General Application
+
+Brackets and juxtaposition are sugar for `@` (one argument) and `.` (a list of arguments).
+
+```q
+q)L:(1 2;3 4 5; enlist 6)
+q)L[0]
+1 2
+q)L 1
+3 4 5
+q)L[0 2]
+1 2
+,6
+q)L[1][2]
+5
+q)L[1; 2]
+5
+q)d:`a`b`c!(1 2; 3 4 5; enlist 6)
+q)d[`a]
+1 2
+q)d `a
+1 2
+q)d[`a`c]
+1 2
+,6
+q)d[`a][1]
+2
+q)d[`a; 1]
+2
+q)f:{x*x}
+q)f[0]
+0
+q)f 1
+1
+q)f[0 2]
+0 4
+q)g:{x+y}
+q)g[1][2]
+3
+q)g[1;2]
+3
+```
+
+### 6.8.1 Apply At `@` (unary)
+
+```q
+q)10 20 30 40@1
+20
+q)L:10 20 30 40
+q)L@1
+20
+q)@[L; 1]
+20
+q)count@L
+4
+q)@[count; L]
+4
+q){x*x}@L
+100 400 900 1600
+q)d:`a`b`c!10 20 30
+q)d@`a
+10
+q)@[d;`b]
+20
+q)f:{6*7}
+q)f[]
+42
+q)@[f; ::]                         / nullary: pass ::
+42
+q)f@(::)
+42
+q)f@43                             / any argument works; it's ignored
+42
+q)t:([]c1:1 2 3; c2:`a`b`c)
+q)t@1                              / table = list of rows
+c1| 2
+c2| `b
+q)d@`b
+20
+q)kt:([k:`a`b`c] v:1.1 2.2 3.3)
+q)kt@`c                            / keyed table = dictionary
+v| 3.3
+```
+
+- **Atomic** functions, lists and dictionaries give an output with the same shape as the input.
+- An **aggregate** function collapses the top level.
+- A **uniform** function gives an output of the same length as the input.
+
+### 6.8.2 Apply `.` (list of arguments)
+
+```q
+q)L:(10 20 30; 40 50)
+q)L[1][0]
+40
+q)L[1; 0]
+40
+q)L . 1 0                          / put spaces around .
+40
+q)d:`a`b`c!(10 20 30; 40 50; enlist 60)
+q)d[`b][0]
+40
+q)d[`b; 0]
+40
+q)d . (`b; 0)
+40
+q)g:{x+y}
+q)g[1; 2]
+3
+q)g . 1 2                          / like Python f(*args)
+3
+q)f:g
+q)f . 1 2                          / works for any valence: dynamic dispatch
+3
+q)h:{x+y+z}
+q)f:h
+q)f . 1 2 3
+6
+q)f:{x*x}
+q)f@5
+25
+q)f . enlist 5                     / unary: enlist the argument
+25
+q)f . enlist 1 2 3                 / ONE argument, which is the list 1 2 3
+1 4 9
+q)m:(1 2 3;4 5 6)
+q)m[0;]
+1 2 3
+q)m . (0; ::)                      / elided index = ::
+1 2 3
+q)m . (::; 1)
+2 5
+q)f:{6*7}
+q)f . enlist (::)                  / nullary
+42
+q)f . enlist 42
+42
+```
+
+- The right argument of `.` **must be a list**. `.` can do everything `@` can.
+
+## 7. Transforming Data
+
+### 7.1.1 Basic Data Types
+
+A type can be written three ways: as a **symbol**, a **char** or a **short** number.
+
+| type | symbol | char | num |
+|---|---|---|---|
+| boolean | `` `boolean `` | B | 1h |
+| guid | `` `guid `` | G | 2h |
+| byte | `` `byte `` | X | 4h |
+| short | `` `short `` | H | 5h |
+| int | `` `int `` | I | 6h |
+| long | `` `long `` | J | 7h |
+| real | `` `real `` | E | 8h |
+| float | `` `float `` | F | 9h |
+| char | `` `char `` | C | 10h |
+| symbol | `` ` `` | S | 11h |
+| timestamp | `` `timestamp `` | P | 12h |
+| month | `` `month `` | M | 13h |
+| date | `` `date `` | D | 14h |
+| datetime | `` `datetime `` | Z | 15h |
+| timespan | `` `timespan `` | N | 16h |
+| minute | `` `minute `` | U | 17h |
+| second | `` `second `` | V | 18h |
+| time | `` `time `` | T | 19h |
+
+### 7.1.2 The `type` Operator
+
+```q
+q)type 42                    / atom → negative
+-7h
+q)type 10 20 30              / simple list → positive
+7h
+q)type 98.6
+-9h
+q)type 1.1 2.2 3.3
+9h
+q)type `a
+-11h
+q)type `a`b`c
+11h
+q)type "z"
+-10h
+q)type "abc"
+10h
+q)type 0W                    / infinities and nulls have their own type
+-7h
+q)type 0N
+-7h
+q)type -0w
+-9h
+q)type 0n
+-9h
+q)type `
+-11h
+q)type (42h; 42i; 42j)       / general list
+0h
+q)type (1 2 3; 10 20 30)
+0h
+q)type ()
+0h
+q)type (`a`b`c!10 20 30)     / dictionary
+99h
+q)type ([k:`a`b`c] v:10 20 30)   / keyed table = dictionary
+99h
+q)type ([] c1:`a`b`c; c2:10 20 30)   / table
+98h
+```
+
+| type | meaning |
+|---|---|
+| negative | atom |
+| positive | simple list |
+| `0h` | general list |
+| `98h` | table |
+| `99h` | dictionary or keyed table |
+
+### 7.1.3 Type of a Variable
+
+A variable has the type of **whatever value it holds right now**. Nothing is declared.
+
+```q
+q)a:42
+q)type a
+-7h
+q)a:"abc"
+q)type a
+10h
+```
+
+Globals are stored in an ordinary **dictionary** named `` `. `` (name → value):
+
+```q
+q)value `.                   / fresh session: empty
+q)a:42
+q)value `.
+a| 42
+q)f:{x*x}
+q)value `.
+a| 42
+f| {x*x}
+```
+
+- Assigning a global **upserts** its name into this dictionary. That's why `` `a set 43 `` and `` get `a `` work.
+
+### 7.2 Cast `$`
+
+`` target$value ``. The target can be a short (`7h`), a lowercase char (`"j"`) or a symbol (`` `long ``). Cast happens at runtime.
+
+### 7.2.1 Casts that Widen (no information lost)
+
+```q
+q)7h$42i                     / int → long
+42
+q)6h$42                      / long → int
+42i
+q)9h$42                      / long → float
+42f
+q)"j"$42i                    / char form
+42
+q)"i"$42
+42i
+q)"f"$42
+42f
+q)`int$42                    / symbol form: the most readable
+42i
+q)`long$42i
+42
+q)`float$42
+42f
+```
+
+### 7.2.2 Casts across Disparate Types
+
+These work because the underlying value is just a number.
+
+```q
+q)`char$42                   / ASCII code
+"*"
+q)`long$"\n"
+10
+q)`date$0                    / days since 2000.01.01
+2000.01.01
+q)`int$2001.01.01            / 2000 was a leap year
+366i
+q)`long$12:00:00.0000000000  / timespan = nanoseconds since midnight
+43200000000000
+q)`timespan$0
+0D00:00:00.000000000
+```
+
+### 7.2.3 Casts that Narrow (information lost)
+
+```q
+q)`long$12.345
+12
+q)`short$123456789           / too big → capped at the max short
+32767h
+q)`boolean$0                 / C style: 0 → 0b, anything else → 1b
+0b
+q)`boolean$0.0
+0b
+q)`boolean$123
+1b
+q)`boolean$-12.345
+1b
+q)`date$2015.01.02D10:20:30.123456789    / extract the parts of temporal values
+2015.01.02
+q)`year$2015.01.02
+2015i
+q)`month$2015.01.02
+2015.01m
+q)`mm$2015.01.02
+1i
+q)`dd$2015.01.02
+2i
+q)`hh$10:20:30.123456789
+10i
+q)`minute$10:20:30.123456789
+10:20
+q)`uu$10:20:30.123456789
+20i
+q)`second$10:20:30.123456789
+10:20:30
+q)`ss$10:20:30.123456789
+30i
+```
+
+- Prefer `` `mm$d `` over dot notation `d.mm`, because dot notation doesn't work inside functions.
+
+### 7.2.4 Casting Integral Infinities
+
+Widening an infinity gives a **finite** number: the same bit pattern, read as the wider type.
+
+```q
+q)`int$0Wh
+32767i
+q)`int$-0Wh
+-32767i
+q)`long$0Wi
+2147483647
+q)`long$-0Wi
+-2147483647
+```
+
+### 7.2.5 Coercing Types
+
+```q
+q)L:10 20 30 40
+q)L[1]:42h                   / short into a long list
+'type
+q)L,:43h
+'type
+q)L[1]:(type L)$42h          / cast to the list's own type (positive type → works with $)
+q)L,:(type L)$43h
+q)L
+10 42 30 40 43
+```
+
+### 7.2.6 Cast is Atomic
+
+```q
+q)"i"$10 20 30               / atomic on the right
+10 20 30i
+q)`float$(42j; 42i; 42j)
+42 42 42f
+q)`short`int`long$42         / atomic on the left
+42h
+42i
+42
+q)"ijf"$98.6                 / rounds to an integer
+99i
+99
+98.6
+q)"ijf"$10 20 30             / both sides, pairwise
+10i
+20
+30f
+```
+
+### 7.3.1 Data to Strings: `string`
+
+```q
+q)string 42
+"42"
+q)string 4                   / always a LIST of char
+,"4"
+q)string 42i                 / no type suffix
+"42"
+q)a:2.0
+q)string a
+,"2"
+q)f:{x*x}
+q)string f
+"{x*x}"
+q)string 1 2 3               / pseudo-atomic: applies to each atom
+,"1"
+,"2"
+,"3"
+q)string "string"            / on a string: each char becomes its own string!
+,"s"
+,"t"
+,"r"
+,"i"
+,"n"
+,"g"
+q)string (1 2 3; 10 20 30)
+,"1" ,"2" ,"3"
+"10" "20" "30"
+q)string `Life`the`Universe`and`Everything    / symbols → strings
+"Life"
+"the"
+"Universe"
+"and"
+"Everything"
+```
+
+### 7.3.2 Creating Symbols from Strings: `` `$ ``
+
+```q
+q)`$"abc"
+`abc
+q)`$"Hello World"            / the only way to get spaces into a symbol
+`Hello World
+q)`$"Zaphod \"Z\""
+`Zaphod "Z"
+q)`$"Zaphod \n"              / leading and trailing whitespace is trimmed
+`Zaphod
+q)string `$" abc "
+"abc"
+q)`$("Life";"the";"Universe";"and";"Everything")   / atomic: a list of strings
+`Life`the`Universe`and`Everything
+```
+
+- Use `` `$ ``, **not** `` `symbol$ ``, which gives an error. This is a common beginner mistake.
+
+### 7.3.3 Parsing Data from Strings: `"X"$`
+
+An **uppercase** type char parses the text. Bad text gives a **null**, not an exception.
+
+```q
+q)"J"$"42"
+42
+q)"F"$"42"
+42f
+q)"F"$"42.0"
+42f
+q)"I"$"42.0"                 / not a valid int → null
+0Ni
+q)"I"$" "
+0Ni
+q)"D"$"12.31.2014"           / date parsing is flexible
+2014.12.31
+q)"D"$"12-31-2014"
+2014.12.31
+q)"D"$"12/31/2014"
+2014.12.31
+q)"D"$"12/1/2014"
+2014.12.01
+q)"D"$"2014/12/31"
+2014.12.31
+q)value "{x*x}"              / string → function (value = the q interpreter)
+{x*x}
+q)parse "{x*x}"              / parse only (no evaluation)
+{x*x}
+```
+
+- Lowercase `"j"$` **casts**. Uppercase `"J"$` **parses** a string.
+- Whether `"D"$` reads `12/1/2014` as month/day or day/month depends on the `\z` setting. The default is month/day.
+
+### 7.4 Creating Typed Empty Lists
+
+```q
+q)type ()
+0h
+q)L:()
+q)type L
+0h
+q)L,:42                      / the first atom appended sets the type
+q)type L
+7h
+q)c1:()
+q)c1,:42                     / meant to be floats, but now it's a long list...
+q)c1,:98.6
+'type
+q)c1:`float$()               / fix: start with a typed empty list
+q)c1,:42
+'type
+q)c1,:98.6
+q)c1
+,98.6
+q)0#10 20 30                 / 0# keeps the type
+`long$()
+q)0#0                        / idiom for typed empty lists
+`long$()
+q)0#0.0
+`float$()
+q)0#`
+`symbol$()
+```
+
+- There's no way to type a **nested** empty list.
+
+### 7.5 Enumerations
+
+**The big idea:** store a long, repetitive list of symbols as a **short list of unique names** plus **integer positions** into it. You still **see names**, but q works with **integers**: they're fast to search, small to store and quick to read from disk.
+
+### 7.5.1 Traditional Enumerations
+
+It's the same idea as a Java `enum`: you write names, but the computer stores numbers.
+
+```java
+enum Color { RED, GREEN, BLUE }   // stored as 0, 1, 2
+```
+
+Enumerations have three classic benefits:
+
+1. **Readable names** instead of magic numbers.
+2. **Type checking:** only values from the list are allowed.
+3. **Namespacing:** `Color.BLUE` and `Note.BLUE` are different things.
+
+q adds a fourth, and it's the main reason q uses them: **data normalization**, for speed and size.
+
+### 7.5.2 Data Normalization (by hand, no `$` yet)
+
+**The problem:** a million trades, but only a few stock names repeated over and over. Text is slow to compare and wastes space, and the same name is stored hundreds of thousands of times.
+
+**The trick:** store each name **once** (`u`), then store each item's **position** in `u` (`k`).
+
+```q
+q)v:`ibm`aapl`ibm`ibm`msft`aapl`ibm    / imagine 1,000,000 items
+q)u:distinct v                         / unique names (or known in advance)
+q)u
+`ibm`aapl`msft
+q)k:u?v                                / position of each v item in u
+q)k
+0 1 0 0 2 1 0
+q)u[k]                                 / u and k rebuild v: nothing is lost
+`ibm`aapl`ibm`ibm`msft`aapl`ibm
+q)v~u[k]
+1b
+```
+
+```
+u:   0=ibm   1=aapl   2=msft
+
+v:   ibm  aapl  ibm  ibm  msft  aapl  ibm
+k:    0    1     0    0    2     1     0
+```
+
+| | `v` (the original) | `u` + `k` (normalized) |
+|---|---|---|
+| Storage | the text, repeated x times: `b*x` | the text once, plus small ints: `a*b + 4*x` |
+| Search | compare text (slow) | compare integers (fast) |
+| Disk | variable-length items | one fixed-size block of ints |
+| Rename a stock | change every occurrence | change one item in `u` |
+
+(a = count of u, b = name length, x = count of v)
+
+```q
+q)v:`ccccccc`bbbbbbb`aaaaaaa`ccccccc`ccccccc`bbbbbbb
+q)u:distinct v
+q)u
+`ccccccc`bbbbbbb`aaaaaaa
+q)k:u?v
+q)k
+0 1 2 0 0 1
+```
+
+- It's like a **lookup table** in SQL: `k` is the `stock_id` column, and `u` is the `stocks` table.
+- `v = u·k` (the "Advanced" box): v is "apply k, then apply u", which is exactly `u[k]`.
+
+### 7.5.3 Enumerating Symbols: `` `u$v ``
+
+`$` with a domain **name** on the left does 7.5.2 for you. It stores `k` underneath but **displays names**.
+
+```q
+q)u:`aapl`ibm`msft
+q)v:`ibm`aapl`ibm`ibm`msft`aapl`ibm
+q)ev:`u$v                    / "enumerate v over the domain u"
+q)ev
+`u$`ibm`aapl`ibm`ibm`msft`aapl`ibm
+q)`int$ev                    / the hidden positions (= k)
+1 0 1 1 2 0 1i
+q)`u$`ibm`goog               / every value must already be in u
+'cast
+```
+
+```
+what you see:    `u$`ibm`aapl`ibm ...
+what's stored:   1 0 1 ...  + a link to u
+```
+
+- `` `u `` has a backtick because `$` needs the **name** of the domain variable (call-by-name).
+- **Convention:** in kdb+, all symbol columns of all tables are enumerated over **one** domain called **`sym`**. On disk this is the "sym file".
+- Enumeration indices are 32-bit.
+
+### 7.5.4 Using Enumerated Symbols
+
+An enumerated list behaves **just like** the original:
+
+```q
+q)sym:`g`aapl`msft`ibm
+q)v:`aapl`ibm`aapl`g`msft`aapl
+q)ev:`sym$v
+q)v[3]
+`g
+q)ev[3]
+`sym$`g
+q)v[3]:`ibm
+q)ev[3]:`ibm                 / assign a plain symbol; q converts it
+q)v=`ibm
+010100b
+q)ev=`ibm
+010100b
+q)where v=`aapl
+0 2 5
+q)where ev=`aapl
+0 2 5
+q)v?`aapl
+0
+q)ev?`aapl
+0
+q)v in `ibm`aapl
+110101b
+q)ev in `ibm`aapl
+110101b
+q)all v=ev                   / equal item by item...
+1b
+q)v~ev                       / ...but not identical: ~ also checks the type
+0b
+q)type v
+11h
+q)type ev
+20h
+```
+
+- `=` compares **values**. `~` compares values **and type**. It's like Java's `Integer 5` vs `Long 5`: `==` on the values is true, but `equals` is false.
+- That's why `select from trades where sym=`aapl` works whether or not the column is enumerated.
+
+### 7.5.5 Type of Enumerations
+
+Enumerations get **their own type numbers, from 20h**. Atoms are still negative and lists positive.
+
+```q
+q)sym1:`g`aapl`msft`ibm
+q)type `sym1$1000000?sym1
+21h                          / kdb+ 3.2; newer versions show 20h
+q)sym2:`a`b`c
+q)type `sym2$`c
+-22h                         / atom → negative
+q)sym:`b`c`a
+q)type `sym$100?sym          / sym is always 20h
+20h
+q)sym1:`c`b`a
+q)sym2:`c`b`a                / same names, same order...
+q)ev1:`sym1$`a`b`a`c`a
+q)ev2:`sym2$`a`b`a`c`a
+q)ev1=ev2                    / equal values
+11111b
+q)ev1~ev2                    / ...but different domains → not identical
+0b
+```
+
+- Different domains are **separate types**, because `sym1` could change later without `sym2`. It's like Java: `Color.RED` and `Light.RED` are different enum types (namespacing).
+
+### 7.5.6 Updating an Enumerated List
+
+Change **one** item in the domain, and **every** occurrence changes, because `ev` stores positions, not names.
+
+```q
+q)sym:`g`aapl`msft`ibm
+q)ev:`sym$`g`g`msft`ibm`aapl`aapl`msft`ibm`msft`g`ibm`g
+q)sym[0]:`twit               / g renamed → one assignment
+q)sym
+`twit`aapl`msft`ibm
+q)ev                         / every g is now twit; ev itself wasn't touched
+`sym$`twit`twit`msft`ibm`aapl`aapl`msft`ibm`msft`twit`ibm`twit
+q)v:`g`g`msft`ibm`aapl`aapl`msft`ibm`msft`g`ibm`g
+q)@[v; where v=`g; :; `twit] / a plain list: find and replace every occurrence
+`twit`twit`msft`ibm`aapl`aapl`msft`ibm`msft`twit`ibm`twit
+```
+
+```
+sym:        0=twit 1=aapl 2=msft 3=ibm     ← changed ONE item
+ev stores:  0 0 2 3 1 1 2 3 2 0 3 0        ← unchanged
+ev shows:   twit twit msft ibm ...         ← new name everywhere
+```
+
+- `@[v; idx; :; x]` is **amend**: assign `x` at the positions `idx`. It's covered later in the book.
+- It's like SQL's `UPDATE stocks SET name='twit' WHERE id=0`.
+- **Warning:** never edit or reorder the sym list by hand. All tables share it, so every item would point to the **wrong name**, and the database would be corrupted. **Only append** to it.
+
+### 7.5.7 Dynamically Appending to an Enumeration Domain: `` `sym? ``
+
+A new name that isn't in the domain can't be enumerated with `$`:
+
+```q
+q)sym:`g`aapl`msft`ibm
+q)v:1000000?sym
+q)ev:`sym$v
+q)v,:`twtr                   / a plain list: fine
+q)ev,:`twtr                  / not in sym → no position
+'cast
+q)sym,:`twtr                 / fix 1: append to the domain first
+q)ev,:`twtr
+```
+
+Fix 2 is `?`, which uses the same syntax as `$` but **appends missing names to the domain automatically**:
+
+```q
+q)sym:()                     / build a domain from nothing
+q)`sym$`g
+'cast
+q)`sym?`g
+`sym$`g
+q)sym
+,`g
+q)`sym?`ibm`aapl
+`sym$`ibm`aapl
+q)sym
+`g`ibm`aapl
+q)`sym?`g`msft               / g is reused (not duplicated); msft is appended
+`sym$`g`msft
+q)sym
+`g`ibm`aapl`msft
+q)ev,:`sym?`twtr             / the original problem, solved
+```
+
+| | `` `sym$x `` | `` `sym?x `` |
+|---|---|---|
+| Name already in sym | enumerates | enumerates |
+| Name not in sym | `'cast` | **appends** to sym, then enumerates |
+
+- New names go to the **end**, so existing positions never change. This is the safe way to grow sym.
+- It's like Python's "get or create": `if name not in sym: sym.append(name); return sym.index(name)`.
+- Use `?` when you don't know all the names in advance, which is the usual case with live data.
+
+### 7.5.8 Resolving an Enumeration: `value`
+
+```q
+q)sym:`g`aapl`msft`ibm
+q)v:1000000?sym
+q)ev:`sym$v
+q)value ev                   / back to plain symbols
+`aapl`g`msft`msft`ibm ..
+q)v~value ev
+1b
+```
+
+- You need this when moving data between databases that have different sym domains.
+
+## Misc
+
+### `cut`
+
+```q
+q)3 cut til 10              / atom → pieces of that size (the last one may be short)
+0 1 2
+3 4 5
+6 7 8
+,9
+q)0 3 7 cut til 10          / list of indices → split at those positions
+0 1 2
+3 4 5 6
+7 8 9
+q)d:`a`b`c!10 20 30
+q)`a`c cut d                / keys + dict → remove those keys (same as `a`c _ d)
+b| 20
+```
+
+### Each `'` (pairwise, like zip)
+
+```q
+q)("abc"; "uv"),("de"; "xyz")      / plain , joins WHOLE lists
+"abc"
+"uv"
+"de"
+"xyz"
+q)("abc"; "uv"),'("de"; "xyz")     / ,' joins item by item
+"abcde"
+"uvxyz"
+q)2 3#'("abcde"; "fghij")          / works with any binary function
+"ab"
+"fgh"
+q){x*y}'[1 2 3; 10 20 30]
+10 40 90
+```
+
+- `+` doesn't need `'`, because it's already atomic (pairwise). `'` gives non-atomic functions like `,` and `#` that same behaviour.
+- The lengths must match (`'length` otherwise). An atom is reused for every item.
+- In Python: `[a + b for a, b in zip(left, right)]`.
+
+### Atomic functions (why q is a "vector language")
+
+An atomic function goes **inside** any structure down to the atoms, applies itself there and **keeps the shape**, with no loop needed.
+
+```q
+q)neg 5
+-5
+q)neg 1 2 3
+-1 -2 -3
+q)neg (1 2 3; 4 5)             / nested: goes one level deeper
+-1 -2 -3
+-4 -5
+q)neg `a`b!(1 2; 3)            / dictionary: applies to the values
+a| -1 -2
+b| -3
+q)prices:100 101 99 102
+q)prices*1.1                   / every item at once
+110 111.1 108.9 112.2
+q)prices>100
+0101b
+```
+
+- Most operators are atomic (`+ - * % = < > neg abs sqrt not ...`), so q works on whole lists by default. It's like numpy.
+- They're **not** atomic when they use the whole list at once: aggregates like `count` and `sum`, and join `,`. Use `each` or `'` for those.
+
+### Cross product and `raze`
+
+**Cross product:** every left item paired with every right item, m×n results. It's Python's `itertools.product` or SQL's `CROSS JOIN`.
+
+```q
+q)1 2 3 cross 10 20
+1 10
+1 20
+2 10
+2 20
+3 10
+3 20
+q)1 2 3,/:\:10 20                  / by hand: for each LEFT, join with each RIGHT
+1 10 1 20
+2 10 2 20
+3 10 3 20
+q)0N!1 2 3,/:\:10 20               / really nested one level too deep
+((1 10;1 20);(2 10;2 20);(3 10;3 20))
+q)raze 1 2 3,/:\:10 20             / raze removes the extra level → same as cross
+1 10
+1 20
+2 10
+2 20
+3 10
+3 20
+q)raze 1 2 3,\:/:10 20             / swap the iterators → grouped by the right value
+1 10
+2 10
+3 10
+1 20
+2 20
+3 20
+q)`AAPL`MSFT cross 2024.01.01 2024.01.02   / every stock × every day
+`AAPL 2024.01.01
+`AAPL 2024.01.02
+`MSFT 2024.01.01
+`MSFT 2024.01.02
+q)"ab" cross "xy"
+"ax"
+"ay"
+"bx"
+"by"
+q)([] sym:`AAPL`MSFT) cross ([] dt:2024.01.01 2024.01.02)   / tables: every row × every row
+sym  dt
+---------------
+AAPL 2024.01.01
+AAPL 2024.01.02
+MSFT 2024.01.01
+MSFT 2024.01.02
+```
+
+- Read `,/:\:` from the inside out: `,` becomes `,/:` (each right), which becomes `,/:\:` (then each left).
+
+**`raze`** is `,/`: it puts `,` between the items and removes **one** level of nesting (like `+/` puts `+` between them).
+
+```q
+q)raze (1 2; 3 4 5; 6)
+1 2 3 4 5 6
+q)(,/) (1 2; 3 4 5; 6)
+1 2 3 4 5 6
+q)x:((1 2; 3 4); (5 6; 7 8))
+q)raze x                           / one level only
+1 2
+3 4
+5 6
+7 8
+q)raze raze x
+1 2 3 4 5 6 7 8
+q)raze/[x]                         / converge: flatten any depth
+1 2 3 4 5 6 7 8
+q)raze ("ab"; "cd"; "e")
+"abcde"
+q)raze `a`b!(1 2; 3 4 5)           / dictionary → its values joined
+1 2 3 4 5
+q)raze {x#x} each 1 2 3            / raze after each = flatMap
+1 2 2 3 3 3
+```
 "# kdb_q_learning" 
