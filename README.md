@@ -4210,7 +4210,7 @@ eid | name       iq
 q)kt:(flip (enlist `eid)!enlist 1001 1002 1003)!flip `name`iq!(`Dent`Beeblebrox`Prefect;98 42 126)
 q)kt:([eid:1001 1002 1003] name:`Dent`Beeblebrox`Prefect; iq:98 42 126)   / key columns go inside []
 q)ktempty:([eid:()] name:(); iq:())
-q)ktempty:([eid:`int$()] `symbol$name:(); iq:`int$())
+q)ktempty:([eid:`int$()] name:`symbol$(); iq:`int$())   / the book has `symbol$name:() (a typo)
 q)ktempty:([eid:0#0] name:0#`; iq:0#0)
 ```
 
@@ -4632,6 +4632,39 @@ y|
 
 - `^` is slower than `,` because it has to check for nulls.
 
+**How coalesce works:** `x^y` gives `y`, except where `y` is **null**; there it uses `x`. The right side wins unless it's null. It's like SQL's `COALESCE(y, x)`.
+
+```q
+q)0^5
+5
+q)0^0N
+0
+q)0^1 0N 3 0N                / fill nulls with a default
+1 0 3 0
+q)10 20 30 40^1 0N 3 0N      / item by item
+1 20 3 40
+q)d1:`a`b`c!10 20 30
+q)d2:`b`c`d!200 0N 400
+q)d1^d2                      / dictionaries: merge, but nulls don't overwrite
+a| 10
+b| 200
+c| 30
+d| 400
+q)d1,d2                      / compare: , lets the null overwrite
+a| 10
+b| 200
+c|
+d| 400
+```
+
+| | `,` (upsert) | `^` (coalesce) |
+|---|---|---|
+| Common key, right has a value | right wins | right wins |
+| Common key, right is **null** | null **overwrites** | **left kept** |
+| New key on the right | added | added |
+
+- **Use case:** `old^new` with a partial price update. The prices that arrived get updated, and the missing ones (null) keep their old value.
+
 ### 8.6.6 Column Join `,'`
 
 ```q
@@ -4719,7 +4752,21 @@ q)tfc,:(`ktc$(1; 2015.01.01); `a)   / no such key → referential integrity
 
 ### 8.8 Attributes
 
-`` `x#list `` attaches metadata so q can use faster algorithms. The attributes (except `g#) are **descriptive**: q **checks** that the list really has that form, but it won't rearrange the list for you. Operations that break the form remove the attribute. They're only worth using on about **1M+ items**.
+`` `x#list `` attaches metadata so q can use faster algorithms. It's a **label that makes a promise** ("sorted", "unique", ...). Think of Python's `bisect` or Java's `Collections.binarySearch`: if you *know* a list is sorted, you can binary search it instead of scanning it.
+
+- **Descriptive, not prescriptive.** The label describes what the list **already is**. q **checks** the promise (`'s-fail`) but never sorts or rearranges the list for you, so do it yourself first: `` `s#asc x ``.
+- **`` `g# `` is the exception.** It's prescriptive: q **builds** a hash index, and it works on any list, so there's nothing to check.
+- **Keep vs lose.** An operation that keeps the form keeps the label. One that breaks the form silently removes it (see `L,:0` below). `` `p# `` is fragile: **any** change removes it.
+- **Syntax:** another overload of `#`. `3#x` is take, `` `a`c#dict `` takes keys, `` `s#x `` applies an attribute and `` `#x `` removes it.
+- **In place:** the label goes on the existing data; no copy is made. You still assign the result, e.g. `` L:`s#L `` or `` update `s#time from `trades ``.
+- **Don't apply them blindly.** They only pay off on about **1M+ items**, and they cost resources: `` `u# `` and `` `g# `` keep a hidden hash table. That's why q doesn't add them automatically (except `asc`, which adds `` `s# `` for free). Measure with `\t`:
+
+```q
+q)v:asc 10000000?1000000
+q)\t do[1000; v?500000]       / with `s# (from asc): binary search
+q)w:`#v                       / the same data without the label
+q)\t do[1000; w?500000]       / usually much slower: a linear scan
+```
 
 | Attribute | Means | Speeds up |
 |---|---|---|
@@ -4728,6 +4775,22 @@ q)tfc,:(`ktc$(1; 2015.01.01); `a)   / no such key → referential integrity
 | `` `p# `` | parted (equal values are adjacent) | lookup by group, e.g. sym in a historical database |
 | `` `g# `` | grouped (any list) | a hash index, like an SQL index |
 | `` `# `` | remove the attribute | |
+
+**An attribute is a check plus a speed label, not a function.** It (1) **checks** the promise (`'s-fail` / `'u-fail`) and (2) **labels** the list so later searches are fast. It never sorts or de-duplicates your data. Use the real function first, then label the result:
+
+| You want | Function that makes it | Then label it |
+|---|---|---|
+| sorted | `asc x` | `` `s#asc x `` (`asc` already adds `` `s# ``) |
+| unique | `distinct x` | `` `u#distinct x `` |
+
+```q
+q)`s#1 4 6 7 3               / 7 > 3 → not sorted
+'s-fail
+q)asc 1 4 6 7 3
+`s#1 3 4 6 7
+q)`u#distinct 2 1 4 8 2
+`u#2 1 4 8
+```
 
 ### 8.8.1 Sorted `` `s# ``
 
@@ -4792,7 +4855,9 @@ q)L
 2 1 4 8 3 2
 ```
 
-- `u#` builds a hash table. It can go on a dictionary's keys or a table column, but not on a whole dictionary or table.
+- Order doesn't matter for `` `u# `` (`2 1 4 8` is fine); only duplicates do.
+- Applying `` `u# `` checks and errors. Later changes never error; they just remove the label silently.
+- `u#` builds a hash table (like a Python `set`/`dict`, or Java's `HashMap`), so `?` and `in` are instant. It can go on a dictionary's keys or a table column, but not on a whole dictionary or table.
 
 ### 8.8.3 Parted `` `p# ``
 
@@ -4836,6 +4901,1233 @@ q)L
 q)`#L
 0 1 2 3 4 5 6 7 8 9
 ```
+
+## 9. Queries: q-sql
+
+q-sql is q's SQL-like layer: `select`, `exec`, `update`, `delete`, plus `insert`/`upsert`, sorting and joins. **Three differences from SQL:**
+
+1. Rows and columns are **ordered** (SQL tables are unordered sets), so "first", "last" and row number `i` make sense.
+2. Tables are **stored as columns**, so every query is a vector operation on whole columns.
+3. **Upsert** semantics everywhere: insert if new, update if the key exists.
+
+The book's examples use the classic suppliers-and-parts tables (`sp.q`). Run this to follow along:
+
+```q
+s:([s:`s1`s2`s3`s4`s5] name:`smith`jones`blake`clark`adams; status:20 10 30 20 30; city:`london`paris`paris`london`athens)
+p:([p:`p1`p2`p3`p4`p5`p6] name:`nut`bolt`screw`screw`cam`cog; color:`red`green`blue`red`blue`red; weight:12 17 17 14 12 19; city:`london`paris`rome`london`paris`london)
+sp:([] s:`s$`s1`s1`s1`s1`s4`s1`s2`s2`s3`s4`s4`s1; p:`p$`p1`p2`p3`p4`p5`p6`p1`p2`p2`p2`p4`p5; qty:300 200 400 200 100 100 300 400 200 200 300 400)
+```
+
+- `s` = suppliers (keyed), `p` = parts (keyed), `sp` = shipments: who shipped which part, how many. `sp.s` and `sp.p` are **foreign keys** into `s` and `p` (8.5).
+
+### 9.1 Inserting Records
+
+`upsert` is the modern way. `insert` is kept "for nostalgia", but you'll still see it.
+
+### 9.1.0 Append Using Assign `,:`
+
+```q
+q)t:([] name:`Dent`Beeblebrox`Prefect; iq:98 42 126)
+q)t,:`name`iq!(`W; 26)          / append a record (a dictionary)
+q)t,:(`Hopper; 85)              / append naked values (one row)
+q)t,:(`Hopper; 85)              / again → a duplicate row (a plain table has no keys)
+q)t,:(`Bob; 1.5)                / iq is long, 1.5 is a float
+'type
+```
+
+- `,:` is checked for type and modifies `t` in place.
+- On a **keyed** table, `,:` with an existing key **updates** that row (upsert), so the last value wins.
+
+### 9.1.1 Basic `insert`
+
+```q
+q)t:([] name:`Dent`Beeblebrox`Prefect; iq:98 42 126)
+q)`t insert (`Slartibartfast; 134)    / the table by NAME (`t), returns the new row index
+,3
+q)insert[`t; (`Zaphod; 42)]           / the same in prefix form
+,4
+```
+
+- `insert` needs the **name** of a **global** table (call-by-name, like `` `a set 42 ``).
+- It returns the indices of the new rows.
+- Types must match exactly: inserting `1.5` into a long column gives `'type`.
+
+### 9.1.2 Bulk Columnar Insert
+
+```q
+q)`t insert (`Prefect`Marvin; 126 200)   / a list of COLUMNS, not rows
+5 6
+```
+
+```
+(`Prefect`Marvin; 126 200)
+   ↑ column name    ↑ column iq   → becomes 2 rows: (Prefect;126) (Marvin;200)
+```
+
+### 9.1.3 Insert into Empty Tables
+
+```q
+q)t:([] name:(); iq:())            / untyped empty columns
+q)`t insert (`Dent; 98)
+,0
+q)meta t                           / the first insert decided the types
+c   | t f a
+----| -----
+name| s
+iq  | j
+q)t:([] name:`symbol$(); iq:`int$())   / better: type the columns up front
+q)`t insert (`Dent; 98)                / 98 is a long, but iq is int
+'type
+q)`t insert (`Dent; 98i)
+,0
+```
+
+- **Recommendation:** always type empty columns, so a bad first insert can't set the wrong type.
+
+### 9.1.4 Insert and Foreign Keys
+
+```q
+q)kt:([eid:1001 1002 1003] name:`Dent`Beeblebrox`Prefect; iq:98 42 126)
+q)tdetails:([] eid:`kt$1003 1001; sc:126 36)
+q)`tdetails insert (1002; 42)      / 1002 exists in kt → OK
+,2
+q)`tdetails insert (1042; 150)     / 1042 is not a key of kt
+'cast
+```
+
+- A foreign key is an enumeration (7.5), so a value that isn't in the domain gives `'cast`. That's **referential integrity for free**.
+
+### 9.1.5 Insert into Keyed Tables
+
+```q
+q)`kt insert (1004; `Marvin; 200)      / a new key → OK
+,3
+q)`kt insert (1001; `Beeblebrox; 43)   / the key already exists
+'insert
+```
+
+- `insert` only **adds**. It refuses an existing key. Use `upsert` to update it.
+
+### 9.2 Upsert
+
+### 9.2.1 Upsert Replacing Insert
+
+```q
+q)t:([] name:`Dent`Beeblebrox`Prefect; iq:98 42 126)
+q)`t upsert (`Slartibartfast; 134)        / returns the table NAME, not indices
+`t
+q)`t upsert ((`Prefect; 126); (`Marvin; 200))   / bulk: a list of ROWS
+`t
+q)`t upsert ([] name:`Zaphod`W; iq:42 26)       / or upsert a whole table
+`t
+```
+
+- **Gotcha:** bulk naked `insert` takes **columns**, but bulk naked `upsert` takes **rows**.
+
+### 9.2.2 Upsert by Name or by Value
+
+| You write | You pass | What happens | Like |
+|---|---|---|---|
+| `` `t upsert row `` | the **name** `` `t `` | `t` itself is **changed**. It returns `` `t ``. | Python `lst.append(x)` |
+| `t upsert row` | the **value** `t` | `t` is **not changed**. It returns a **new table**. | Python `lst + [x]` |
+
+```q
+q)t:([] c1:`a`b; c2:10 20)
+q)t upsert (`c; 30)        / BY VALUE → returns a new table...
+c1 c2
+-----
+a  10
+b  20
+c  30
+q)t                        / ...t is unchanged
+c1 c2
+-----
+a  10
+b  20
+q)`t upsert (`c; 30)       / BY NAME → t itself changes
+`t
+q)t
+c1 c2
+-----
+a  10
+b  20
+c  30
+```
+
+- `` `t `` is the variable's **name**, so q can find it and overwrite it. This is the same idea as `` `a set 42 `` (6.4). Plain `t` is just the **data**, so q can only return a copy. To keep it, assign it: `t:t upsert ...`.
+
+**Why `upsert` beats `insert`:** `insert` **only** takes the name of a **global** table. `upsert` takes anything that is a table:
+
+```q
+q)t insert (`c; 30)                         / insert by value → not allowed
+'type
+q)([] c1:`a`b; c2:10 20) upsert (`c; 30)    / an anonymous table (no variable at all)
+c1 c2
+-----
+a  10
+b  20
+c  30
+q)f:{[] t:([] c1:`a`b; c2:10 20); t upsert (`c; 30)}   / a LOCAL table inside a function
+q)f[]
+c1 c2
+-----
+a  10
+b  20
+c  30
+```
+
+- Inside `f`, `` `t insert ... `` would fail, because a backtick name only finds **globals**, not locals (6.5).
+
+### 9.2.3 Upsert on Keyed Tables
+
+```q
+q)kt:([eid:1001 1002 1003] name:`Dent`Beeblebrox`Prefect; iq:98 42 126)
+q)`kt upsert (1001; `Beeblebrox; 43)   / the key exists → UPDATE (insert would fail)
+`kt
+q)`kt upsert (1004; `Marvin; 200)      / a new key → INSERT
+`kt
+q)kt
+eid | name       iq
+----| --------------
+1001| Beeblebrox 43
+1002| Beeblebrox 42
+1003| Prefect    126
+1004| Marvin     200
+```
+
+- This is the "upsert" of SQL `MERGE`, or `INSERT ... ON CONFLICT UPDATE`. It's like Python's `d[key] = value` on a dict.
+
+### 9.2.4 Upsert on Persisted Tables
+
+```q
+q)`:/q4m3/tser set ([] c1:`a`b; c2:1.1 2.2)            / a serialized table (one file)
+`:/q4m3/tser
+q)`:/q4m3/tser upsert (`c; 3.3)                         / reads all, appends, rewrites the file
+`:/q4m3/tser
+q)get `:/q4m3/tser
+c1 c2
+------
+a  1.1
+b  2.2
+c  3.3
+q)`:/q4m3/tsplay/ set ([] c1:`sym?`a`b; c2:1.1 2.2)    / a splayed table (a folder, one file per column)
+`:/q4m3/tsplay/
+q)`:/q4m3/tsplay upsert (`sym?`c; 3.3)                  / appends to each column file, without reading it
+`:/q4m3/tsplay
+```
+
+- A **serialized** table is read whole, then rewritten, so it's slow for big tables. A **splayed** table only appends to the column files, so it's fast.
+- Splayed symbol columns must be **enumerated**, hence `` `sym? `` (7.5.7).
+- **Gotcha:** upserting to disk **removes column attributes** (`` `s# `` etc.). Reapply them afterwards.
+
+### 9.3 The `select` Template
+
+### 9.3.1 Syntax
+
+```
+select <ps> <by pb> from texp <where pw>
+```
+
+| Part | Meaning | SQL equivalent |
+|---|---|---|
+| `ps` | select phrase: the columns to return | `SELECT ...` |
+| `pb` | by phrase: the grouping | `GROUP BY ...` |
+| `texp` | a table, or an expression giving a table | `FROM ...` |
+| `pw` | where phrase: the filters | `WHERE ...` |
+
+- `select` and `from` are required. The others are optional.
+- **Order of evaluation:** `from` → `where` → `by` → `select`. This is the same logic as SQL.
+- Subphrases are separated by **commas**. So a join `,` inside a subphrase must be in **parentheses**: `select (c1,c2) from t`.
+- A nested `select` used as the table needs parentheses: `select from (select from t where c2>15) where c1=`b`.
+- **Not a real function:** `select` is a template, so the names inside it (`c1`, `c2`) are **columns** (whole lists).
+
+### 9.3.2 The Select Phrase
+
+```q
+q)t:([] c1:`a`b`c; c2:10 20 30; c3:1.1 2.2 3.3)
+q)select from t                / no phrase → all columns (like SELECT *)
+c1 c2 c3
+---------
+a  10 1.1
+b  20 2.2
+c  30 3.3
+q)select c1, c3 from t
+c1 c3
+------
+a  1.1
+b  2.2
+c  3.3
+q)select c1, res:2*c2 from t   / name:expr names a computed column
+c1 res
+------
+a  20
+b  40
+c  60
+```
+
+- In `res:2*c2`, the `:` is template syntax (`AS` in SQL), **not** assignment.
+- Column names **can't be variables**. To build the names dynamically, use the functional form (9.12).
+- A computed column can't be used by another column in the **same** select.
+
+### 9.3.2.1 Result Column Names
+
+```q
+q)select c1, c1, 2*c2, c2+c3, c3 from t
+c1 c11 c2 c21  c3
+-----------------
+a  a   20 11.1 1.1
+b  b   40 22.2 2.2
+c  c   60 33.3 3.3
+```
+
+- An unnamed column takes the name of the **leftmost column** in its expression (`2*c2` → `c2`). Duplicates get a number appended (`c11`, `c21`). If there's no column in the expression, the name is `x`.
+- **Tip:** always name computed columns.
+
+### 9.3.2.2 The Virtual Column `i`
+
+```q
+q)select ix:i, c1 from t       / i = the row number (0, 1, 2 ...), like ROW_NUMBER()
+ix c1
+-----
+0  a
+1  b
+2  c
+```
+
+- `i` is not a real column. It only appears in the result if you select it.
+
+### 9.3.2.3 `select distinct`
+
+```q
+q)select distinct from ([] c1:`a`b`a; c2:10 20 10)   / removes duplicate ROWS
+c1 c2
+-----
+a  10
+b  20
+```
+
+### 9.3.2.4 `select[]` (Limit and Sort)
+
+```q
+q)select[2] from t             / first 2 rows      (SQL: LIMIT 2)
+q)select[-1] from t            / last row
+q)select[1 2] from t           / 2 rows starting at row 1 (OFFSET 1 LIMIT 2)
+q)select[>c2] from t           / sorted by c2 descending (< = ascending)
+q)select[2; >c2] from t        / top 2 by c2 (ORDER BY c2 DESC LIMIT 2)
+c1 c2 c3
+---------
+c  30 3.3
+b  20 2.2
+```
+
+- `select[n]` is faster than `n#select ...` on a large table, because q stops early instead of building the whole result.
+
+### 9.3.2.5 Select on Nested Columns
+
+```q
+q)tn:([] c1:`a`b`c; c2:(1 2; 3 4 5; 6 7 8 9))
+q)select avg c2 from tn        / avg of the COLUMN: lengths 2,3,4 don't match
+'length
+q)select c1, avg each c2 from tn
+c1 c2
+------
+a  1.5
+b  4
+c  7.5
+```
+
+- The same rule as 8.7.2: a name in a select is the **whole column**, so per-row operations on nested cells need `each`.
+
+### 9.3.3 Filtering with `where`
+
+### 9.3.3.1 Basic `where`
+
+```q
+q)select from t where c2>15
+c1 c2 c3
+---------
+b  20 2.2
+c  30 3.3
+q)select from t where 101b     / any boolean list of the right length works
+c1 c2 c3
+---------
+a  10 1.1
+c  30 3.3
+```
+
+- It's the same `where` as on lists (`where 101b` → `0 2`): `c2>15` gives a boolean list, and q keeps the rows where it's `1b`.
+
+### 9.3.3.2 `i` in `where` (Paging)
+
+```q
+q)select from t where i within 1 2     / rows 1 to 2, inclusive
+c1 c2 c3
+---------
+b  20 2.2
+c  30 3.3
+q)lo:1; hi:2
+q)select from t where i within (lo;hi) / variables: use (lo;hi), not lo hi
+```
+
+- `lo hi` with variables would be juxtaposition (function application), not a list. Use the general list `(s;e)`.
+
+### 9.3.3.3 Multiple Where Subphrases
+
+```q
+q)select from sp where s=`s1, qty>200
+s  p  qty
+---------
+s1 p1 300
+s1 p3 400
+s1 p5 400
+```
+
+- Commas mean **AND**, but they're **sequential**. The second test runs only on the rows that passed the first. `(s=`s1) & qty>200` gives the same rows, but tests every row on both conditions.
+- **Put the most selective filter first.** For example, `where date=2015.01.15, sym=`aapl` cuts the rows down immediately. The book's timing went from 15 ms to under 1 ms just by reordering.
+
+### 9.3.3.4 Nested (String) Columns in `where`
+
+```q
+q)t:([] f:1.1 2.2 3.3; s:("abc"; enlist "d"; "ef"))
+q)select from t where s="ef"       / = is atomic: compares lists of different lengths
+'length
+q)select from t where s~"ef"       / ~ compares the WHOLE column to "ef" → one 0b
+f s
+---
+q)select from t where s~\:"ef"     / ~ each left: compare EACH row with "ef"
+f   s
+--------
+3.3 "ef"
+q)select from t where s like "ef"  / like is per row, and faster
+f   s
+--------
+3.3 "ef"
+```
+
+- A string column is a nested column (a list of char lists). That's why symbols are preferred for categorical data.
+
+### 9.3.3.5 `fby` in `where` (Filter by a Group Aggregate)
+
+**The problem:** "the heaviest part **in each city**". SQL needs `HAVING`, a subquery or a window function. q has `fby`:
+
+```q
+q)select from p where weight=(max;weight) fby city
+p | name  color weight city
+--| -------------------------
+p2| bolt  green 17     paris
+p3| screw blue  17     rome
+p6| cog   red   19     london
+```
+
+```
+(max; weight) fby city
+   ↑ aggregate  ↑ column  ↑ group by
+→ for each row: max weight of THAT row's city
+   london rows → 19, paris rows → 17, rome row → 17
+→ weight=that → keeps the max row of each city
+```
+
+- `fby` returns **one value per row** (the group's aggregate, repeated), so it lines up with the column. It's like SQL's `MAX(weight) OVER (PARTITION BY city)`.
+- To group by several columns, use an anonymous table: `(max;px) fby ([] sym; ex)`.
+
+### 9.3.4 Grouping and Aggregation
+
+In SQL, `GROUP BY` **forces** you to aggregate. In q, grouping and aggregating are **independent**, so you can do either without the other.
+
+### 9.3.4.1 Aggregation without Grouping
+
+```q
+q)select total:sum qty, mean:avg qty from sp
+total mean
+--------------
+3100  258.3333
+```
+
+- With no `by`, an aggregate collapses the whole column, giving a one-row table.
+
+### 9.3.4.2 Grouping without Aggregation
+
+```q
+q)t:([] c1:`a`b`a`b`c; c2:10 20 30 40 50)
+q)t[`c2] group t[`c1]          / what by does underneath
+a| 10 30
+b| 20 40
+c| ,50
+q)select c2 by c1 from t       / keyed table with a NESTED column
+c1| c2
+--| -----
+a | 10 30
+b | 20 40
+c | ,50
+q)ungroup select c2 by c1 from t   / flattens it back (sorted by c1, not the original order)
+c1 c2
+-----
+a  10
+a  30
+b  20
+b  40
+c  50
+q)`p xgroup sp                 / group by p; every other column becomes nested
+p | s              qty
+--| -------------------------
+p1| s1 s2          300 300
+p2| s1 s2 s3 s4    200 400 200 200
+p3| ,s1            ,400
+p4| s1 s4          200 300
+p5| s4 s1          100 400
+p6| ,s1            ,100
+```
+
+- `by` without an aggregate collects each group's values into a list, like pandas `df.groupby('c1')['c2'].apply(list)`.
+- The result is a **keyed table**, keyed by the `by` columns.
+- `ungroup` reverses it. `xgroup` is the same as `select ... by` on all the other columns.
+
+### 9.3.4.3 Grouping with Aggregation
+
+```q
+q)select sum c2 by c1 from t
+c1| c2
+--| --
+a | 40
+b | 60
+c | 50
+q)select total:sum qty, n:count i by s from sp     / several aggregates
+s | total n
+--| -------
+s1| 1600  6
+s2| 700   2
+s3| 200   1
+s4| 600   3
+q)select total:sum qty by s, p from sp             / several by → a compound key
+q)select n:count i by 100 xbar qty from sp         / a computed by: buckets of 100
+qty| n
+---| -
+100| 2
+200| 4
+300| 3
+400| 3
+q)select by s from sp                              / empty select → the LAST row of each group
+s | p  qty
+--| ------
+s1| p5 400
+s2| p2 400
+s3| p2 200
+s4| p4 300
+```
+
+- `count i` = rows per group (SQL `COUNT(*)`).
+- Don't repeat the `by` columns in the select phrase. They're already the key.
+- `xbar` rounds down to a bucket: `100 xbar 250` → `200`. The classic use is time bars: `select avg px by 5 xbar time.minute from trades`.
+- `select by s from sp` is a common q idiom for "the latest record per key".
+
+### 9.4 The `exec` Template
+
+Same syntax as `select`, but it returns **lists or dictionaries**, not a table.
+
+```q
+q)t:([] name:`a`b`c`d`e; state:`NY`FL`OH`NY`HI)
+q)exec name from t                    / one column → a plain list
+`a`b`c`d`e
+q)exec name, state from t             / several → a dictionary (column name → list)
+name | a  b  c  d  e
+state| NY FL OH NY HI
+q)exec name, distinct state from t    / lengths can differ (5 vs 4)
+name | a  b  c  d  e
+state| NY FL OH HI
+q)select name, distinct state from t  / a table needs equal lengths
+'length
+q)exec name from t where state in `NY`HI
+`a`d`e
+```
+
+- `select c from t` is a 1-column **table**. `exec c from t` is the **list**. In pandas, it's `df[['c']]` vs `df['c'].values`.
+
+### 9.5 The `update` Template
+
+### 9.5.1 Basic `update`
+
+```q
+q)t:([] c1:`a`b`c; c2:10 20 30)
+q)update c1:`x`y`z from t              / replace a column
+c1 c2
+-----
+x  10
+y  20
+z  30
+q)update c3:100 from t                 / a new column; an atom fills every row
+c1 c2 c3
+---------
+a  10 100
+b  20 100
+c  30 100
+q)update c2:c2+100 from t where c1<>`a / only the matching rows change
+c1 c2
+------
+a  10
+b  120
+c  130
+q)update c3:`new from t where c2>15    / a NEW column + where → null in the other rows
+c1 c2 c3
+----------
+a  10
+b  20 new
+c  30 new
+q)update c2:42 43 from t where c2>15   / a list must match the number of selected rows (2)
+c1 c2
+-----
+a  10
+b  42
+c  43
+q)update c2:0 from `t                  / by NAME → modifies t in place
+`t
+```
+
+- By value (`from t`) returns a modified **copy**, and `t` is unchanged. By name (`` from `t ``) changes `t`.
+- The atom in `update c3:100` fills the existing rows only. It's **not** a default for rows added later.
+- When updating an existing column on only some rows, the type must match: `update c2:1.5 from t where ...` gives `'type`.
+
+### 9.5.2 `update` with `by`
+
+```q
+q)update avg weight by city from p      / an aggregate → every row gets its GROUP's value
+p | name  color weight city
+--| -------------------------
+p1| nut   red   15     london
+p2| bolt  green 14.5   paris
+p3| screw blue  17     rome
+p4| screw red   15     london
+p5| cam   blue  14.5   paris
+p6| cog   red   15     london
+q)update cumqty:sums qty by s from sp   / a uniform function → runs WITHIN each group
+s  p  qty cumqty
+----------------
+s1 p1 300 300
+s1 p2 200 500
+s1 p3 400 900
+s1 p4 200 1100
+s4 p5 100 100
+s1 p6 100 1200
+s2 p1 300 300
+s2 p2 400 700
+s3 p2 200 200
+s4 p2 200 300
+s4 p4 300 600
+s1 p5 400 1600
+```
+
+- This is SQL's window functions: `AVG(weight) OVER (PARTITION BY city)` and `SUM(qty) OVER (PARTITION BY s ORDER BY row)`. In pandas it's `groupby().transform(...)` and `groupby().cumsum()`.
+- Unlike `select ... by`, the rows stay in their **original order** and the result is not keyed.
+
+### 9.6 The `delete` Template
+
+```q
+q)t:([] c1:`a`b`c; c2:10 20 30)
+q)delete c1 from t                 / delete a COLUMN
+c2
+--
+10
+20
+30
+q)delete from t where c2>15        / delete ROWS
+c1 c2
+-----
+a  10
+q)delete from `t where c2=30       / by name → in place
+`t
+```
+
+- Delete either **columns** (list them, no `where`) or **rows** (`where`, no columns). You can't do both in one statement.
+- **`from t` vs ``from `t``:** `from t` (by value) returns a **new table**, and `t` is unchanged, like a preview. ``from `t`` (by name) changes `t` itself and returns `` `t ``. To keep a by-value result: `t:delete from t where ...`. The same rule applies to `update` and `upsert`.
+
+### 9.7 Sorting
+
+There's no `ORDER BY` inside `select`. Sort the table afterwards (or use `select[>c]`, 9.3.2.4).
+
+```q
+q)t:([] c1:`a`b`c`a; c2:20 10 40 30)
+q)`c2 xasc t                   / ascending by c2
+c1 c2
+-----
+b  10
+a  20
+a  30
+c  40
+q)`c1`c2 xasc t                / by c1, then c2 for ties
+c1 c2
+-----
+a  20
+a  30
+b  10
+c  40
+q)`c1`c2 xdesc t               / descending
+c1 c2
+-----
+c  40
+b  10
+a  30
+a  20
+q)`c1 xasc `c2 xdesc t         / MIXED: c1 ascending, c2 descending
+c1 c2
+-----
+a  30
+a  20
+b  10
+c  40
+q)`c2 xasc `t                  / by name → sorts t in place
+`t
+```
+
+- **Mixed sort trick:** sorts are **stable** (equal items keep their order). So sort by the **secondary** key first, then the **primary**. Read right to left: first `xdesc` by c2, then `xasc` by c1, which keeps the c2 order within each c1.
+- `xasc` puts `` `s# `` on the first sort column.
+
+### 9.8 Renaming and Rearranging Columns
+
+```q
+q)t:([] c1:`a`b`c; c2:10 20 30; c3:1.1 2.2 3.3)
+q)`new1`new2 xcol t            / renames the LEFTMOST columns, in order
+new1 new2 c3
+------------
+a    10   1.1
+b    20   2.2
+c    30   3.3
+q)`c3 xcols t                  / moves the listed columns to the FRONT
+c3  c1 c2
+---------
+1.1 a  10
+2.2 b  20
+3.3 c  30
+q)`c3`c2 xcols t
+c3  c2 c1
+---------
+1.1 10 a
+2.2 20 b
+3.3 30 c
+```
+
+- To rename a column that isn't leftmost, rebuild the whole name list: ``@[cols t; where cols[t]=`c3; :; `new3] xcol t``. Newer versions also accept a dictionary: ``(enlist[`c3]!enlist`new3) xcol t``.
+- `xcols` doesn't work on a keyed table (unkey it with `0!` first).
+
+### 9.9 Joins
+
+| Join | q | SQL / pandas | Keeps |
+|---|---|---|---|
+| implicit (foreign key) | `fk.col` | `JOIN` on a declared FK | every row of the table |
+| left join | `t lj kt` | `LEFT JOIN` / `merge(how='left')` | every row of `t` |
+| inner join | `t ij kt` | `INNER JOIN` (first match per key) | only matching rows |
+| equi-join | `ej[cols;t1;t2]` | `INNER JOIN` (all matches) | only matching rows |
+| plus join | `t pj kt` | left join that **adds** the values | every row of `t` |
+| union join | `t1 uj t2` | `UNION` with mixed columns / `pd.concat` | all rows |
+| as-of join | `aj[cols;t;q]` | "last value at or before" / `merge_asof` | every row of `t` |
+| window join | `wj[w;cols;t;(q;...)]` | aggregate over a time window | every row of `t` |
+
+**The rule for `lj`, `ij` and `pj`:** the **right** table must be **keyed**, and its key columns are matched against same-named columns on the left.
+
+### 9.9.1 Implicit Join (Foreign Keys)
+
+```q
+q)select sname:s.name, qty from sp      / follow the foreign key sp.s → s.name
+sname qty
+---------
+smith 300
+smith 200
+smith 400
+smith 200
+clark 100
+smith 100
+jones 300
+jones 400
+blake 200
+clark 200
+clark 300
+smith 400
+q)select sname:s.name, pname:p.name, qty from sp   / two foreign keys at once
+```
+
+- `s.name` means "take this row's `s` key, look it up in table `s`, and get `name`". It's like an ORM: `shipment.supplier.name`.
+- Chains work too, for example `s.eid.currency`: foreign key → foreign key → column.
+
+### 9.9.2 Ad hoc Left Join `lj`
+
+```q
+q)t:([] k:1 2 3 4; c:10 20 30 40)
+q)kt:([k:2 3 4 5]; v:200 300 400 500)
+q)t lj kt
+k c  v
+--------
+1 10
+2 20 200
+3 30 300
+4 40 400
+```
+
+```
+t:   k=1 2 3 4         kt key:  2 3 4 5
+              ↓ look up each k in kt
+v:     null 200 300 400       (k=1 not in kt → null; k=5 is never used)
+```
+
+- Every row of `t` is kept, in its order. A missing match gives a null.
+- **Same-named non-key column:** `kt`'s value **overwrites** `t`'s (upsert semantics):
+
+```q
+q)([] k:1 2 3 4; v:10 20 30 40) lj kt
+k v
+-----
+1 10
+2 200
+3 300
+4 400
+```
+
+- If the left table already has a foreign key to `kt`, `lj` uses it. Otherwise it builds the link by column name.
+
+### 9.9.3 Column Lookup
+
+```q
+q)kt:([k1:2 3 4 5]; v:2.2 3.3 4.4 5.5)
+q)select c, v:kt[([] k1:k); `v] from t     / index the keyed table with a table of keys
+c  v
+------
+10
+20 2.2
+30 3.3
+40 4.4
+```
+
+- This is a "join" for one column, without `lj`. The key column names differ (`k` vs `k1`), so build `([] k1:k)` to rename.
+
+### 9.9.4 Ad hoc Inner Join `ij`
+
+```q
+q)kt:([k:2 3 4 5]; v:200 300 400 500)
+q)t ij kt
+k c  v
+--------
+2 20 200
+3 30 300
+4 40 400
+```
+
+- Only the rows of `t` whose key is in `kt` (k=1 is dropped).
+
+### 9.9.5 Equi-join `ej`
+
+```q
+q)t1:([] k:1 2 3 4; c:10 20 30 40)
+q)t2:([] k:2 2 3 4 5; c:200 222 300 400 500; v:2.2 22.22 3.3 4.4 5.5)
+q)ej[`k; t1; t2]
+k c   v
+-----------
+2 200 2.2
+2 222 22.22
+3 300 3.3
+4 400 4.4
+```
+
+- `ej` is like `ij`, but the right table is **not keyed** and **all** matches are returned. k=2 matches twice → 2 rows, just like SQL's `INNER JOIN`.
+- The join columns are given as a symbol list (the first argument). Duplicate columns (`c`) take the right table's value.
+
+### 9.9.6 Plus Join `pj`
+
+```q
+q)t:([] k:`a`b`c; a:100 200 300; b:10. 20. 30.; c:1 2 3)
+q)kt:([k:`a`b] a:10 20; b:1.1 2.2)
+q)t pj kt
+k a   b    c
+------------
+a 110 11.1 1
+b 220 22.2 2
+c 300 30   3
+```
+
+- Like `lj`, but matching numeric columns are **added** instead of overwritten. Missing matches add 0. It's handy for combining positions or totals.
+
+### 9.9.7 Union Join `,` and `uj`
+
+```q
+q)t1:([] c1:`a`b; c2:1 2)
+q)t2:([] c1:`c`d; c2:3 4)
+q)t1,t2                        / same columns → just append
+c1 c2
+-----
+a  1
+b  2
+c  3
+d  4
+q)t3:([] c1:`e`f`g; c2:50 60 70; c3:5.5 6.6 7.7)
+q)t1,t3                        / different columns
+'mismatch
+q)t1 uj t3                     / union of the columns; missing values → null
+c1 c2 c3
+---------
+a  1
+b  2
+e  50 5.5
+f  60 6.6
+g  70 7.7
+q)kt1:([k:1 2 3] v1:`a`b`c; v2:10 20 30)
+q)kt2:([k:3 4] v2:300 400; v3:3.3 4.4)
+q)kt1 uj kt2                   / keyed: rows with the same key are UPSERTED
+k| v1 v2  v3
+-| -----------
+1| a  10
+2| b  20
+3| c  300 3.3
+4|    400 4.4
+```
+
+- `uj` is like `pd.concat` with different columns.
+- **Tip:** `uj` is expensive. If the tables have the same columns, use `,` (or `raze` for a list of tables).
+
+### 9.9.8 As-of Joins `aj`, `aj0`, `asof`
+
+**The question:** for each trade, what was the **latest quote at or before** that time? This is the most important join in finance.
+
+```q
+q)t:([] ti:10:01:01 10:01:03 10:01:04; sym:`msft`ibm`ge; qty:100 200 150)
+q)q:([] ti:10:01:00 10:01:01 10:01:01 10:01:02; sym:`ibm`msft`msft`ibm; px:100 99 101 98)
+q)aj[`sym`ti; t; q]            / match sym exactly, then the latest ti <= the trade's ti
+ti       sym  qty px
+--------------------
+10:01:01 msft 100 101
+10:01:03 ibm  200 98
+10:01:04 ge   150
+```
+
+```
+trade msft 10:01:01 → msft quotes at/before: 10:01:01 99, 10:01:01 101 → LAST one = 101
+trade ibm  10:01:03 → ibm quotes at/before:  10:01:00 100, 10:01:02 98 → latest = 98
+trade ge   10:01:04 → no ge quotes → null
+```
+
+```q
+q)aj0[`sym`ti; t; q]           / the same, but ti shows the QUOTE's time
+ti       sym  qty px
+--------------------
+10:01:01 msft 100 101
+10:01:02 ibm  200 98
+10:01:04 ge   150
+q)q asof `sym`ti!(`ibm; 10:01:03)   / a single lookup → the remaining columns
+px| 98
+```
+
+- The **last** column in the list (`ti`) is the "as-of" column. The others (`sym`) must match exactly.
+- The right table should be sorted by time within each sym (in practice: `` `g# `` or `` `p# `` on sym).
+- `aj` keeps the left table's time. `aj0` shows the matched right-table time.
+- In pandas it's `pd.merge_asof(t, q, on='ti', by='sym')`.
+
+It works for any "what was true at that time" question, not only quotes:
+
+```q
+q)promotions:([] name:`nuba`devi`nuba`devi`nuba; dt:2000.01.01 2005.02.14 2010.02.01 2012.08.12 2015.11.01; title:`associate`analyst`director`cfo`retired)
+q)events:([] name:`nuba`devi; dt:2009.07.04 2015.12.01)
+q)aj[`name`dt; events; promotions]   / each person's title on the event date
+name dt         title
+-------------------------
+nuba 2009.07.04 associate
+devi 2015.12.01 cfo
+```
+
+### 9.9.9 Window Join `wj`, `wj1`
+
+**The question:** for each trade, aggregate the quotes in a **time window around it** (e.g. 2 seconds before to 1 second after).
+
+```q
+q)t:([] sym:3#`aapl; time:09:30:01 09:30:04 09:30:08; price:100 103 101)
+q)q:([] sym:8#`aapl; time:09:30:01+(til 5),7 8 9; ask:101 103 103 104 104 103 102 100; bid:98 99 102 103 103 100 100 99)
+q)w:-2 1+\:t `time             / windows: [time-2s, time+1s] for each trade
+q)w
+09:29:59 09:30:02 09:30:06
+09:30:02 09:30:05 09:30:09
+q)c:`sym`time                  / match sym, window on time
+q)wj[w; c; t; (q; (::;`ask); (::;`bid))]      / (::) = collect the raw values
+sym  time     price ask             bid
+----------------------------------------------------
+aapl 09:30:01 100   101 103         98 99
+aapl 09:30:04 103   103 103 104 104 99 102 103 103
+aapl 09:30:08 101   104 103 102     103 100 100
+q)wj[w; c; t; (q; (max;`ask); (min;`bid))]    / aggregate within each window
+sym  time     price ask bid
+---------------------------
+aapl 09:30:01 100   103 98
+aapl 09:30:04 103   104 99
+aapl 09:30:08 101   104 100
+q)wj1[w; c; t; (q; (::;`ask); (::;`bid))]     / only quotes INSIDE the window
+sym  time     price ask     bid
+-----------------------------------
+aapl 09:30:01 100   101 103 98 99
+aapl 09:30:04 103   103 103 104 104 99 102 103 103
+aapl 09:30:08 101   103 102 100 100
+```
+
+- `w` is two lists: the window **starts** and **ends**, one pair per trade.
+- `-2 1+\:t`time`: `+\:` is each left, so `-2+times` and `1+times` give the 2 lists.
+- **`wj` vs `wj1`:** `wj` also includes the quote **prevailing at the window start** (the last one before it). For the third trade that's the 09:30:05 quote (ask 104), even though it's before 09:30:06. `wj1` only uses quotes strictly inside the window.
+- Each aggregation is a pair `(function; column)`.
+
+### 9.10 Parameterized Queries
+
+Any function that contains a query is a "stored procedure":
+
+```q
+q)t:([] c1:`a`b`c; c2:10 20 30)
+q)proc:{[sc] select from t where c2>sc}
+q)proc 15
+c1 c2
+-----
+b  20
+c  30
+q)proc2:{[nms;sc] select from t where c1 in nms, c2>sc}
+q)proc2[`a`c; 15]
+c1 c2
+-----
+c  30
+q)proc3:{[t;nms;delta] update c2+delta from t where c1 in nms}   / the table as a parameter too
+q)proc3[t; `a`b; 100]
+c1 c2
+------
+a  110
+b  120
+c  30
+q)procf:{[cs] cs#t}            / choosing COLUMNS: use # (or the functional form)
+q)procf `c1
+c1
+--
+a
+b
+c
+```
+
+- **Declare parameters explicitly** (`{[sc] ...}`). Inside a query, implicit `x`/`y`/`z` can be confused with column names.
+- **Column names can't be parameters** in the template (`select col from t` takes `col` literally). Use `#` or the functional form (9.12).
+- Don't build queries as strings with `value "select ..."`. It's slow and open to injection, like SQL string concatenation.
+
+### 9.11 Views
+
+```q
+q)t:([] c1:`a`b`c; c2:10 20 30)
+q)u:select from t where c2>15     / a normal assignment: a SNAPSHOT computed now
+q)v::select from t where c2>15    / :: at the top level = a VIEW, recomputed when used
+q)update c2:15 from `t where c1=`b
+`t
+q)u                               / still the old result
+c1 c2
+-----
+b  20
+c  30
+q)v                               / recomputed on the new t
+c1 c2
+-----
+c  30
+q)view `v                         / the view's definition
+"select from t where c2>15"
+q)views `.                        / all views in the root namespace
+,`v
+```
+
+- A view is like an SQL `VIEW`, or a spreadsheet formula. It's recomputed lazily, only when used and only if what it depends on changed.
+- `::` here (top level, global) means "define a view". Inside a function it means global assignment (6.5). Same symbol, different context.
+
+### 9.12 Functional Forms
+
+Every template has a function form. You use it when **column names or conditions come from variables**, which the template syntax can't do.
+
+| Template | Functional form |
+|---|---|
+| `select` | `?[t; c; b; a]` |
+| `exec` | `?[t; c; b; a]` (with `b` and `a` in another shape) |
+| `update` | `![t; c; b; a]` |
+| `delete` | `![t; c; 0b; a]` |
+
+- `t` is the table (or its name), `c` the **c**onstraints (where), `b` the **b**y, and `a` the **a**ggregates (the columns).
+- Each expression is a **parse tree**: `(function; arg1; arg2)` with columns as **symbols**: `c2>15` → `(>; `c2; 15)`.
+- **Gotcha:** a literal symbol must be `enlist`ed, or q thinks it's a column name: `c1=`a` → ``(=; `c1; enlist `a)``.
+- Not sure of the shape? Use `parse` to see it: `parse "select c1 from t where c2>15"`.
+
+### 9.12.1 Functional `select`
+
+```q
+q)t:([] c1:`a`b`c; c2:10 20 30; c3:1.1 2.2 3.3)
+q)?[t; (); 0b; ()]                                   / select from t
+q)?[t; (); 1b; ()]                                   / select distinct from t
+q)?[t; enlist (>;`c2;15); 0b; `c1`c3!`c1`c3]         / select c1, c3 from t where c2>15
+c1 c3
+------
+b  2.2
+c  3.3
+q)?[t; (); (enlist `c1)!enlist `c1; (enlist `tot)!enlist (sum;`c2)]   / select tot:sum c2 by c1 from t
+c1| tot
+--| ---
+a | 10
+b | 20
+c | 30
+q)col:`c2                                            / NOW a column name can be a variable
+q)?[t; enlist (>;col;15); 0b; (enlist col)!enlist col]
+```
+
+- `c` is a **list** of conditions (one per where subphrase), hence `enlist (>;`c2;15)` for a single one.
+- `b`: `0b` = no grouping, `1b` = distinct, or a dictionary from by-name to expression.
+- `a`: `()` = all columns, or a dictionary from result name to expression.
+- `select[n]` adds a fifth argument: `?[t; (); 0b; (); 2]`.
+
+### 9.12.2 Functional `exec`
+
+```q
+q)?[t; (); (); `c1]                    / exec c1 from t → a list
+`a`b`c
+q)?[t; (); (); `c1`c2!`c1`c2]          / exec c1, c2 from t → a dictionary
+c1| a  b  c
+c2| 10 20 30
+q)?[t; (); `c1; (sum;`c2)]             / exec sum c2 by c1 from t
+a| 10
+b| 20
+c| 30
+```
+
+- For `exec`, `b` is `()` (not `0b`), or a **symbol** for the by-column.
+
+### 9.12.3 Functional `update`
+
+```q
+q)![t; enlist (>;`c2;15); 0b; (enlist `c2)!enlist (+;`c2;100)]   / update c2:c2+100 from t where c2>15
+c1 c2  c3
+----------
+a  10  1.1
+b  120 2.2
+c  130 3.3
+q)![`t; (); 0b; (enlist `c3)!enlist (*;2;`c3)]                   / by name → in place
+`t
+```
+
+### 9.12.4 Functional `delete`
+
+```q
+q)![t; enlist (=;`c1;enlist `a); 0b; `symbol$()]   / delete from t where c1=`a  (ROWS: a = empty symbol list)
+c1 c2 c3
+---------
+b  20 2.2
+c  30 3.3
+q)![t; (); 0b; enlist `c3]                         / delete c3 from t  (COLUMNS: c = ())
+c1 c2
+-----
+a  10
+b  20
+c  30
+```
+
+- Give **either** `c` (rows) **or** `a` (columns). The other must be empty. This is the same rule as 9.6.
+
+### 9.13 Examples
+
+### 9.13.1 The `trades` Table
+
+A function that generates `sz` random trades:
+
+```q
+mktrades:{[tickers; sz]
+  dt:2015.01.01+sz?31;
+  tm:sz?24:00:00.000;
+  sym:sz?tickers;
+  qty:10*1+sz?1000;
+  px:90.0+(sz?2001)%100;
+  t:([] dt; tm; sym; qty; px);
+  t:`dt`tm xasc t;
+  t:update px:6*px from t where sym=`goog;
+  t:update px:2*px from t where sym=`ibm;
+  t}
+trades:mktrades[`aapl`goog`ibm; 10000000]
+```
+
+- `([] dt; tm; sym; ...)` with no `:` makes a column from each variable, using its name.
+- `sz?31` gives `sz` random ints below 31; `sz?24:00:00.000` gives random times.
+- The data is random, so your numbers will differ from the book's.
+
+### 9.13.2 The `instrument` Table
+
+```q
+instr:([sym:`symbol$()] name:`symbol$(); industry:`symbol$())
+`instr upsert (`ibm; `$"International Business Machines"; `$"Computer Services")
+`instr upsert (`msft; `$"Microsoft"; `$"Software")
+`instr upsert (`goog; `$"Google"; `$"Search")
+`instr upsert (`aapl; `$"Apple"; `$"Electronics")
+update `instr$sym from `trades       / make trades.sym a foreign key into instr
+```
+
+- After this, `sym.name` and `sym.industry` work in queries on `trades` (an implicit join).
+
+### 9.13.3 Basic Queries
+
+```q
+q)count trades                                       / rows
+q)select count i from trades                         / the same, as a table
+q)exec count i from trades
+q)select count i by sym from trades                  / rows per sym (keyed)
+q)() xkey select count i by sym from trades          / unkeyed
+q)select from trades where dt=2015.01.15, sym=`aapl  / most selective first
+q)select from trades where sym=`goog, tm within 12:00:00 13:00:00   / within is inclusive
+q)select lo:min px, hi:max px by sym.name from trades               / via the foreign key
+q)select totq:sum qty, avgq:avg qty by sym from trades where sym in `ibm`goog
+q)favg:{(sum x*1+til ctx)%ctx*ctx:count x}          / a custom aggregate: later prices weigh more
+q)select favgpx:favg px by sym from trades
+```
+
+- Any function that turns a list into an atom works as an aggregate in `select ... by`, not only the built-ins.
+- `favg` uses `ctx` before it's assigned on the same line. That's fine because q evaluates right to left.
+
+**`favg` explained:** `favg(x) = (1·x₁ + 2·x₂ + ... + n·xₙ) / n²`
+
+```
+ctx:count x        1. n = the number of items      (the right side of % runs first)
+ctx*ctx            2. n*n                          ← the divisor
+1+til ctx          3. weights 1 2 3 ... n
+x*1+til ctx        4. each price × its position
+sum ...            5. add them up, then % (divide) by n*n
+```
+
+```q
+q)favg 10 20 30            / (1*10 + 2*20 + 3*30) % 3*3 = 140 % 9
+15.55556
+q)favg 5 5 5 5             / NOT a real average: all 5s → 3.125
+3.125
+q)1 2 3 wavg 10 20 30      / a real weighted average divides by the sum of the weights (6)
+23.33333
+```
+
+- The book calls it a "funny" average on purpose. The point is that **any** list → atom function works as an aggregate. The maths doesn't matter.
+- `ctx*ctx:count x` assigns in the middle of an expression, like Python's walrus: `n * (n := len(x))`.
+
+### 9.13.4 Meaty Queries
+
+```q
+q)select vwap:qty wavg px by dt from trades where sym=`ibm      / volume-weighted average price per day
+q)select from trades where px=(max;px) fby sym                  / the record-high trade(s) per sym
+q)select max px-mins px by sym from trades                      / the max "buy low, sell high" profit
+q)dntrades:select dt,tm,qty,px by sym from trades               / nested: one row per sym
+q)dntrades~`sym xasc `sym xgroup trades
+1b
+q)select sym, vwap:qty wavg' px from dntrades                    / wavg' = wavg on each row's lists
+```
+
+- `qty wavg px` = `sum(qty*px) % sum qty`, the VWAP.
+- `px-mins px`: `mins` = the running minimum, so each price minus the lowest price so far = the profit if you'd bought at that low. `max` of that is the best possible trade.
+- `wavg'` = `wavg` with each (`'`) on nested columns. It's the same idea as 8.7.2.
+
+### 9.13.5 Excursion: Pivot Table
+
+The book builds a `dopivot` function step by step, turning rows into columns (like Excel pivot tables or pandas `pivot_table`). For example, one row per date and one column per sym:
+
+```q
+q)t:([] date:2015.01.01 2015.01.01 2015.01.02 2015.01.02; sym:`ibm`msft`ibm`msft; qty:100 200 300 400)
+q)P:asc exec distinct sym from t           / the values that become the new column names
+q)exec P#(sym!qty) by date:date from t     / each date: a dictionary sym→qty, restricted to P
+date      | ibm msft
+----------| --------
+2015.01.01| 100 200
+2015.01.02| 300 400
+```
+
+- `exec ... by` gives a dictionary per group. `P#` makes every group have the same keys in the same order. A dictionary whose values are conforming dictionaries is a keyed table.
+- The full `dopivot` generalizes this. It adds the aggregate function, a `where` filter (built with `parse`), compound keys and safe column names: `dopivot[t; sum; ""; `date; `sym; `qty]`.
 
 ## Misc
 
