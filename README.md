@@ -6129,6 +6129,1322 @@ date      | ibm msft
 - `exec ... by` gives a dictionary per group. `P#` makes every group have the same keys in the same order. A dictionary whose values are conforming dictionaries is a keyed table.
 - The full `dopivot` generalizes this. It adds the aggregate function, a `where` filter (built with `parse`), compound keys and safe column names: `dopivot[t; sum; ""; `date; `sym; `qty]`.
 
+## 10. Execution Control
+
+Normally q runs expressions in sequence, right to left. This chapter covers branching, loops, early return, errors (try/catch), debugging and scripts.
+
+**The big rule:** good q code rarely needs loops or `if`. Vector operations (whole lists at once) are cleaner and much faster. The constructs below exist for the cases where you really need them.
+
+- **Gotcha (`'branch`):** `$`, `?`, `if`, `do` and `while` compile to jumps with a limited distance (about 255 bytecodes). A very long branch body gives a `'branch` error. Fix it by moving code into separate functions.
+
+### 10.1 Control Flow
+
+### 10.1.1 Basic Conditional Evaluation `$[c; t; f]`
+
+It's the ternary operator: `c ? t : f` in Java, `t if c else f` in Python.
+
+```q
+q)$[1b;42;9*6]
+42
+q)$[0b;42;9*6]
+54
+q)$[1b;a:42;b:43]       / only the chosen branch runs...
+42
+q)a
+42
+q)b                     / ...so b was never assigned
+'b
+q)z:0
+q)$[z=0;1.1;-1.1]
+1.1
+q)$[z;-1.1;1.1]         / 0 counts as false, any non-zero as true
+1.1
+q)v:0N
+q)$[v;`isnull;`notnull] / an int null counts as TRUE (it's not zero)!
+`isnull
+q)$[null v;`isnull;`notnull]   / the right way to test for null
+`isnull
+```
+
+- **Short-circuit:** only the chosen branch is evaluated.
+- **No scope:** `[...]` doesn't create a block scope. A variable assigned inside a branch stays after it (like Python, unlike Java).
+- `$[...]` always **returns a value**, so keep both branches the same type.
+- **Gotcha:** a float null (`0n`) as the condition gives `'type`. Don't rely on nulls as conditions; use `null x`.
+
+### 10.1.2 Extended Conditional Evaluation
+
+**Several expressions per branch:** wrap them in `[...]`. The last one is the result.
+
+```q
+q)v:42
+q)$[v=42; [a:6;b:7;`Everything]; [a:`Life;b:`the;c:`Universe;a,b,c]]
+`Everything
+q)$[v=43; [a:6;b:7;`everything]; [a:`Life;b:`the;c:`Universe;a,b,c]]
+`Life`the`Universe
+```
+
+**if / else if / else:** keep adding condition-result pairs. The last item on its own is the else.
+
+```q
+q)a:0
+q)$[a=0;`zero; a>0;`pos; `neg]
+`zero
+q)a:42
+q)$[a=0;`zero; a>0;`pos; `neg]
+`pos
+q)a:-42
+q)$[a=0;`zero; a>0;`pos; `neg]
+`neg
+```
+
+```
+$[ a=0 ; `zero ;      if a=0       → `zero
+   a>0 ; `pos  ;      else if a>0  → `pos
+         `neg  ]      else         → `neg
+```
+
+- The conditions are tested in order, and it stops at the first true one.
+- q has no `switch`. Use a dictionary instead: ``(`a`b`c!1 2 3) x``.
+
+### 10.1.3 Vector Conditional Evaluation `?[vb; t; f]`
+
+`$` picks **one** branch. `?[...]` picks **item by item** using a boolean list. It's like numpy's `np.where(cond, a, b)`.
+
+```q
+q)L:til 10
+q)?[0<>L mod 3; L; 42]           / keep L where it isn't divisible by 3, otherwise 42
+42 1 2 42 4 5 42 7 8 42
+q)t:([] c1:1.1 2.2 3.3; c2:10 20 30; c3:100 200 300)
+q)update mix:?[c1>2.0; c3; c2] from t     / per row: c3 if c1>2.0, else c2
+c1  c2 c3  mix
+--------------
+1.1 10 100 10
+2.2 20 200 200
+3.3 30 300 300
+q)update band:?[c2 within 5 15; 1; ?[c2 within 16 25; 2; 3]] from t   / nest it for if/else-if
+c1  c2 c3  band
+---------------
+1.1 10 100 1
+2.2 20 200 2
+3.3 30 300 3
+```
+
+- **Both branches are always fully computed** (no short-circuit), then items are picked.
+- The branches must be the same type: atoms or lists of the same length as `vb`.
+- It's the vector version of SQL's `CASE WHEN`, so it's great inside `update` and `select`.
+
+| | `$[c; t; f]` | `?[vb; t; f]` |
+|---|---|---|
+| Condition | one atom | a boolean **list** |
+| Picks | one whole branch | item by item |
+| Evaluates | only the chosen branch | both branches |
+| Extended forms | yes | no (nest it instead) |
+
+### 10.1.4 `if`
+
+```q
+q)a:42
+q)b:98.6
+q)if[a=42;x:6;y:7;b:a*b]     / if a=42, run all the expressions after the condition
+q)x
+6
+q)y
+7
+q)b
+4141.2
+```
+
+- It's a **statement**: it returns nothing, so you can't use its result. There's **no else** (use `$` for that).
+- Real use: checking arguments at the start of a function, `if[x<0; '"negative"]` (10.1.7).
+
+### 10.1.5 `do` (repeat n times)
+
+```q
+q)n:5
+q)do[-1+f:r:n; r*:f-:1]      / factorial, the slow way: "do not do this!"
+q)r
+120
+q)prd 1+til 5                / the q way: a vector operation
+120
+q)\t v*v:til 1000000         / time in ms
+q)\t:100 v*v:til 1000000     / run it 100 times and time the total (replaces do for timing)
+```
+
+- `do[n; e1; e2; ...]` runs the expressions `n` times, like Java's `for (int i=0; i<n; i++)`.
+- **Reading `do[-1+f:r:n; r*:f-:1]`:** an assignment returns its value, so `-1+f:r:n` sets `r=5` and `f=5` and gives the count 4. The body `r*:f-:1` is `f -= 1; r *= f`. Trace: r = 5 → 20 → 60 → 120 → 120.
+- The book's advice: **don't**. Use vector operations or the iterators (`/`, `\`, `each`). The old use for timing is now `\t:n`.
+
+### 10.1.6 `while`
+
+```q
+q)f:r:n:5
+q)while[f-:1;r*:f]           / "do not do this either!"
+q)r
+120
+```
+
+- `f-:1` decrements `f` and returns the new value. The loop runs while it's non-zero: f = 4, 3, 2, 1.
+- Like Java's `while (--f != 0) r *= f;`. Trace: r = 5 → 20 → 60 → 120 → 120. **Danger:** if `f` starts at 0 or below, it never reaches 0, so the loop runs forever.
+- The author says he has **never** used `while` in real code.
+
+### 10.1.7 Return `:` and Signal `'`
+
+```q
+q)f:{0N!"Begin"; a:x; b:y; :a*b; "End"}    / :value = return early
+q)f[6;7]
+"Begin"
+42                                          / "End" is never reached
+q)g:{0N!"Begin"; a:x; b:y; '"End"; c:b}     / 'message = throw an error
+q)g[6;7]
+"Begin"
+'End
+```
+
+| q | Java | Python |
+|---|---|---|
+| `:x` (empty assignment) | `return x;` | `return x` |
+| `'"msg"` or `` '`msg `` | `throw new Exception("msg")` | `raise Exception("msg")` |
+
+- `:a*b` is an "empty assignment" (no name before the `:`), which means **return**. Without it, a function returns its **last** expression, so `f` would return `"End"`.
+- `0N!x` prints `x` and passes it through (a debug print).
+- `'` followed by a string or symbol **throws**. Without a message, `f'` is the **each** iterator instead.
+- A signal travels up the call stack until it's caught (10.1.8) or reaches the console.
+- Typical use, a guard clause: `if[a<50; '"Bad a"];`.
+
+### 10.1.8 Protected Evaluation (try/catch)
+
+```q
+q)s:"6*7"
+q)@[value; s; show]          / try: value s,  catch: show the error
+42
+q)s:"6*`7"
+q)@[value; s; show]          / error → the handler gets the error STRING
+"type"
+q)prod:{x*y}
+q).[prod; (6;7); show]       / . is for functions with several arguments
+42
+q).[prod; (6;`7); show]
+"type"
+```
+
+| Form | For | Python |
+|---|---|---|
+| `@[f; arg; handler]` | a unary function | `try: f(arg) except e: handler(e)` |
+| `.[f; (a1;a2;...); handler]` | a function with several arguments | `try: f(a1, a2) except e: handler(e)` |
+
+- It's the same `@` and `.` as general application (6.8), with a third argument added for errors.
+- The handler gets the error message as a **string** (`"type"`). It can be a function, or just a value to return, e.g. `@[value; s; 0N]`.
+- If the handler itself fails, the whole call fails.
+- **Security:** `value` on a string from a user runs **any** code (like Python's `eval`). Don't do it in production.
+
+### 10.2 Debugging
+
+q has no debugger with breakpoints or stepping. The trick is to put an **undefined name** in the function, so it stops there with an error:
+
+```q
+q)f:{a:x*x; b:y*y; break; a+b}   / break isn't defined → stops here
+q)f[3;4]
+'break
+q))x                              / q)) = suspended INSIDE f: you can look at its locals
+3
+q))a
+9
+q))b
+16
+q))a+b
+25
+q)):a+b                           / :value = resume and return that value
+25
+q)                                / or \ = abort (one ) is removed each time)
+```
+
+- The extra `)` in `q))` means "suspended inside a function". Use `\` to leave it (you saw this in 6.5).
+- A reusable breakpoint: `breakpoint:{break}`, then call `breakpoint[]` wherever you want to stop.
+- To step through code, copy and paste it into the console one line at a time.
+
+**`zs`: inspect a function's context.** `value f` shows a function's internals:
+
+```q
+q)zs:{`d`P`L`G`D!(system"d"),v[1 2 3],enlist last v:value x}
+q)b:7
+q)f:{a:6; x+a*b}
+q)zs f
+d| `.                   / namespace
+P| ,`x                  / parameters
+L| ,`a                  / locals
+G| ``b                  / globals used (b)
+D| "{a:6; x+a*b}"       / the source
+```
+
+- Inside a suspended function, `zs .z.s` shows the current function (`.z.s` = "self").
+- Newer kdb+ (3.5+) has better debugging tools: a stack trace on errors, and `.Q.bt[]`.
+
+### 10.3 Scripts
+
+A **script** is a text file (`.q`) of q code, run top to bottom. The global variables it creates stay in the session.
+
+### 10.3.1 Creating and Loading a Script
+
+Save `mktrades` (9.13.1) plus one line that calls it in a file, e.g. `C:\q4m\trades.q`:
+
+```q
+mktrades:{[tickers; sz]
+  dt:2015.01.01+sz?31;
+  ...
+  t}
+trades:mktrades[`aapl`goog`ibm; 1000000]
+```
+
+Then either:
+
+```q
+q)\l /q4m/trades.q           / load it from inside q (or: system "l /q4m/trades.q")
+q)count trades
+1000000
+```
+
+```
+> q /q4m/trades.q            / or load it at startup from the OS command line
+```
+
+### 10.3.2 Blocks (comments and multi-line code)
+
+```q
+a:42
+b:0
+/
+this is a block of
+comment text
+b:42
+and b will not be changed
+\
+a:43 / this line will be executed
+\
+nothing from here on will be executed
+b:44
+```
+
+Result: `a` is 43, and `b` is 0.
+
+- A `/` alone on a line **starts** a block comment, and a `\` alone **ends** it (like `/* */`).
+- A `\` alone with no open comment **stops the script** there. Everything after it is ignored.
+
+**Multi-line code in a script** (this is why pasting `mktrades` into the console failed):
+
+- The **first** line starts at column 0.
+- **Continuation** lines must be **indented** (at least one space), **including** the closing `}`.
+- Blank lines and `/` comment lines are allowed anywhere.
+- The console reads one line at a time, so there everything must be on one line.
+
+### 10.3.3 Passing Parameters
+
+Command-line arguments are in **`.z.x`**, a list of **strings**, like Python's `sys.argv[1:]` or Java's `String[] args`:
+
+```q
+mktrades:{...}                   / as before
+size:"I"$.z.x 0                  / the first argument, parsed as an int (7.3)
+trades:mktrades[`aapl`goog`ibm; size]
+```
+
+```
+> q /q4m/trades.q 2000000
+q)count trades
+2000000
+```
+
+- They're always strings, so parse them with `"I"$`, `"F"$`, `` `$ `` etc.
+- The arguments are passed at **startup** (`q script.q args`). The book says this doesn't work with `\l`.
+- `\l` must be followed by exactly one space and the path. Extra spaces give an error.
+
+## 11. I/O
+
+How q reads and writes files (binary and text), parses CSV and fixed-width data, and talks to other q processes (IPC), browsers (HTTP) and WebSockets.
+
+**Handles are the core idea:**
+- A **symbolic handle** names a resource: `` `:data/t `` (a file) or `` `::5042 `` (a port).
+- For **one-off** operations, pass the symbolic handle directly (like Python's `Path.read_text()`).
+- For **continuing** operations, `hopen` it to get an **open handle**, use it, then `hclose` it (like `f = open(...)` … `f.close()`).
+
+**Naming convention:** functions with **`0`** in the name deal with **text** (`read0`, `0:`). Functions with **`1`** deal with **binary** (`read1`, `1:`).
+
+- **Windows paths:** q always uses `/`. Write `` `:C:/data/t `` or a relative path like `` `:data/t `` (relative to the folder q was started in). The examples below use the book's `/data/...`.
+
+### 11.1 Binary Data
+
+### 11.1.1 File Handles
+
+A file handle is a symbol that starts with `:`. Directory operations need a trailing `/`.
+
+```q
+q)hsym `$"/data/file name.csv"        / string → file handle (adds the colon)
+`:/data/file name.csv
+q)hsym hsym `$"/data/file name.csv"   / idempotent: doesn't add a second colon
+`:/data/file name.csv
+```
+
+- `hsym` is handy when a path contains spaces, or is built from a string.
+
+### 11.1.2 `hcount` and `hdel`
+
+```q
+q)hcount `:/data/solong.txt    / file size in bytes
+35
+q)hdel `:/data/solong.txt      / delete the file; returns the handle on success
+`:/data/solong.txt
+```
+
+- **Gotcha:** `hdel` doesn't ask for confirmation, and errors if the file doesn't exist.
+
+### 11.1.3 Serializing and Deserializing q Entities
+
+`set` writes **any** q value to a file in q's binary format. `get` reads it back. It works like Python's `pickle.dump` and `pickle.load`.
+
+```q
+q)`:/data/a set 42
+`:/data/a
+q)`:/data/L set 10 20 30
+`:/data/L
+q)`:/data/t set ([] c1:`a`b`c; c2:10 20 30)
+`:/data/t
+q)get `:/data/a
+42
+q)get `:/data/L
+10 20 30
+q)get `:/data/t
+c1 c2
+-----
+a  10
+b  20
+c  30
+q)value `:/data/t             / value works the same as get here
+c1 c2
+-----
+a  10
+b  20
+c  30
+q)t
+'t
+q)\l /data/t                  / \l loads the file INTO a variable named after the file
+`t
+q)t
+c1 c2
+-----
+a  10
+b  20
+c  30
+```
+
+- `set` creates any missing folders, **overwrites** an existing file, and closes the file itself.
+
+### 11.1.4 Binary Data Files
+
+`hopen` a file, then **apply the handle to data to append** to it:
+
+```q
+q)`:/data/L set 10 20 30      / the file must be created with set first
+`:/data/L
+q)h:hopen `:/data/L
+q)h[42]                       / append 42
+3i                            / returns the handle (an int; yours may differ)
+q)h 100 200                   / append a list
+3i
+q)hclose h                    / ALWAYS close: flushes the data to disk
+q)get `:/data/L
+10 20 30 42 100 200
+```
+
+- An open handle is **just an int** (`h` is `3i`), so `3i[100 200]` and `hclose 3i` work too.
+- **Gotcha:** appending to a file that wasn't created with `set` gives a file that `get` can't read:
+
+```q
+q)h:hopen `:/data/new
+q)h 100 200 300
+3i
+q)hclose h
+q)get `:/data/new
+'/data/new                    / error: not a valid serialized file
+```
+
+- **Fun gotcha:** applying an int to data means "write to that handle":
+
+```q
+q)a:42
+q)b:43
+q)a b                         / tries to write 43 to file handle 42!
+': Bad file descriptor
+```
+
+### 11.1.5 Writing and Reading Binary
+
+```q
+q)read1 `:/data/L set 10 20 30          / read1 = the raw bytes of any file
+0xfe2007000000000000000000000000000a0000000000000014000000000000001e00000000000000
+q)`:/data/answer.bin 1: 0x06072a        / 1: = write raw bytes (no q header)
+`:/data/answer.bin
+q)read1 `:/data/answer.bin
+0x06072a
+```
+
+- `set` adds q's own header (the `0xfe20...` at the start). `1:` writes **exactly** the bytes you give it.
+
+### 11.1.6 Using Apply Amend
+
+`.[handle; (); op; data]` works on files too. `:` overwrites and `,` appends:
+
+```q
+q).[`:/data/raw; (); :; 1001 1002 1003]   / like set
+`:/data/raw
+q)get `:/data/raw
+1001 1002 1003
+q).[`:/data/raw; (); ,; 42]               / append, without hopen/hclose
+`:/data/raw
+q)get `:/data/raw
+1001 1002 1003 42
+```
+
+### 11.2 Save and Load on Tables
+
+`save` and `load` are shortcuts for global tables. **The file name is the variable name.**
+
+```q
+q)t:([] c1:`a`b`c; c2:10 20 30; c3:1.1 2.2 3.3)
+q)save `:/data/t              / writes the global t to /data/t
+`:/data/t
+q)delete t from `.            / (remove t, to prove load works)
+`.
+q)t
+'t
+q)load `:/data/t              / creates/overwrites the global t
+`t
+q)t
+c1 c2 c3
+---------
+a  10 1.1
+b  20 2.2
+c  30 3.3
+```
+
+**With a file extension, `save` writes text** in that format (there's no matching `load` for these):
+
+```q
+q)save `:data/t.txt     / tab-separated
+q)save `:data/t.csv     / comma-separated
+q)save `:data/t.xml     / XML
+q)save `:data/t.xls     / Excel
+```
+
+```
+c1,c2,c3                <- data/t.csv
+a,10,1.1
+b,20,2.2
+c,30,3.3
+```
+
+### 11.3 Splayed Tables
+
+- **Without** a trailing `/`, `set` writes the table as **one file**.
+- **With** a trailing `/`, it writes a **splayed** table: a **folder** with **one file per column**.
+
+```q
+q)`:/data/tsplay/ set ([] c1:10 20 30; c2:1.1 2.2 3.3)
+`:/data/tsplay/
+```
+
+```
+/data/tsplay/
+    .d      <- hidden file: the column order
+    c1      <- one file per column
+    c2
+```
+
+```q
+q)get hsym `$"/data/tsplay/.d"   / string → symbol (`$) → file handle (hsym) → read (get)
+`c1`c2
+q)get `:/data/tsplay/.d          / the short literal works the same
+`c1`c2
+q)get `:/data/tsplay/c1          / a single column file
+10 20 30
+q)get `:/data/tsplay             / the whole table: q uses .d to put the columns together
+c1 c2
+------
+10 1.1
+20 2.2
+30 3.3
+```
+
+- **`.d`** stores the **column names in order**. Files in a folder have no order, and without `.d` q doesn't recognize the folder as a table. The dot makes it hidden on Linux/Mac, like `.gitignore`.
+- Use the `` hsym `$"..." `` form when the path is a **string**: it has spaces (a symbol literal stops at a space), or it's built in code, e.g. `` hsym `$"/data/",tname,"/.d" ``.
+
+- **Why:** a query only loads the columns it uses. For a table with 100 columns where you select 3, that's a huge saving. This is a **column store**, like Parquet.
+- The table's name comes from the folder, and the column names from the files.
+
+**Restrictions:**
+1. Columns must be **simple lists** (one type) or **compound lists** (lists of same-type lists). General (mixed) lists can't be splayed.
+2. **Symbol columns must be enumerated** (7.5). Otherwise you get `'type`.
+
+```q
+q)`:/data/tok/ set ([] c1:2000.01.01+til 3; c2:1 2 3)                 / ok
+`:/data/tok/
+q)`:/data/tok/ set ([] c1:1 2 3; c2:(1.1 2.2; enlist 3.3; 4.4 5.5))   / compound: ok
+`:/data/tok/
+q)`:/data/toops/ set ([] c1:1 2 3; c2:(1;`1;"a"))       / general list: 'type in the book
+`:/data/toops/                                         / ...but works in newer kdb+ (4.1)
+q)`:/data/toops/ set ([] c1:`a`b`c; c2:10 20 30)        / symbols not enumerated
+'type
+```
+
+**Enumerating symbols:** by convention there's one `sym` file in the folder **above** the table (the database root).
+
+```q
+q)`:/db/tsplay/ set ([] `sym?c1:`a`b`c; c2:10 20 30)   / by hand
+`:/db/tsplay/
+q)sym
+`a`b`c
+q)`:/db/sym set sym                                    / save the sym list next to the table
+`:/db/sym
+q)`:/db/tsplay/ set .Q.en[`:/db; ([] c1:`a`b`c; c2:10 20 30)]   / the usual way: .Q.en does both
+`:/db/tsplay/
+```
+
+- `.Q.en[root; table]` enumerates every symbol column against `root/sym`, and creates or updates that file.
+
+### 11.4 Text Data
+
+A text file is a **list of strings**, one per line.
+
+### 11.4.1 Reading and Writing Text Files
+
+```q
+q)`:/data/solong.txt 0: ("Life"; "The Universe"; "And Everything")   / 0: = write lines
+`:/data/solong.txt
+q)read0 `:/data/solong.txt                                           / read0 = read lines
+"Life"
+"The Universe"
+"And Everything"
+q)"x"$read0 `:/data/solong.txt        / the bytes of each line
+0x4c696665
+0x54686520556e697665727365
+0x416e642045766572797468696e67
+q)"c"$read1 `:/data/solong.txt        / the raw file as one string
+"Life\nThe Universe\nAnd Everything\n"
+```
+
+- `read0` is like Python's `f.read().splitlines()`. `0:` is like `f.writelines(...)` with newlines added.
+- **On Windows**, `0:` writes `\r\n` line endings, so `read1` shows `\r\n` too. `read0` handles both.
+
+### 11.4.2 Using `hopen` and `hclose`
+
+For text, write with **`neg[h]`** (a negative handle writes lines). The plain `h` writes binary.
+
+```q
+q)h:hopen `:/data/new.txt
+q)neg[h] enlist "This"        / one line (must still be a list of strings)
+-3i
+q)neg[h] ("and"; "that")
+-3i
+q)hclose h                    / close the POSITIVE h, not neg[h]
+q)read0 `:/data/new.txt
+"This"
+"and"
+"that"
+q)h:hopen `:/data/new.txt     / opening an existing file → appends
+q)neg[h] ("and"; "more")
+-3i
+q)hclose h
+q)read0 `:/data/new.txt
+"This"
+"and"
+"that"
+"and"
+"more"
+```
+
+### 11.4.3 Preparing Text
+
+`delimiter 0: table` turns a table into a list of strings (in memory, not written yet):
+
+```q
+q)t:([] c1:`a`b`c; c2:1 2 3)
+q)"\t" 0: t
+"c1\tc2"
+"a\t1"
+"b\t2"
+"c\t3"
+q)"|" 0: t
+"c1|c2"
+"a|1"
+"b|2"
+"c|3"
+q)csv                         / a built-in constant
+","
+q)csv 0: t
+"c1,c2"
+"a,1"
+"b,2"
+"c,3"
+q)`:/data/t.csv 0: csv 0: t   / prepare, then write: the standard way to export CSV
+`:/data/t.csv
+```
+
+- `0:` has **three** meanings, depending on its left argument:
+
+| Left argument | Right argument | Meaning |
+|---|---|---|
+| a file handle | a list of strings | write text |
+| a delimiter char | a table | prepare text |
+| `(types; widths or delimiter)` | a file or strings | parse text (11.5) |
+
+### 11.5 Parsing Records
+
+`0:` (text) and `1:` (binary) can **parse** records into typed columns. It's q's `pandas.read_csv`. The type letters are the usual cast letters:
+
+| Text | Binary | Type | | Text | Binary | Type |
+|---|---|---|---|---|---|---|
+| `B` | `b` | boolean | | `S` | `s` | symbol |
+| `X` | `x` | byte | | `P` | `p` | timestamp |
+| `H` | `h` | short | | `M` | `m` | month |
+| `I` | `i` | int | | `D` | `d` | date |
+| `J` | `j` | long | | `Z` | `z` | datetime |
+| `E` | `e` | real | | `N` | `n` | timespan |
+| `F` | `f` | float | | `U` | `u` | minute |
+| `C` | `c` | char | | `V` | `v` | second |
+| `*` | | string | | `T` | `t` | time |
+| space | | **skip** this field | | | | |
+
+### 11.5.1 Fixed-Width Records
+
+`(types; widths) 0: file`. The widths must add up to the record width.
+
+```
+1001  98.000ABCDEF1234Garbage2015.01.01      <- /data/Fixed.txt
+1002  42.001GHUJKL0123Garbage2015.01.02
+1003  44.123nopqrs9876Garbage2015.01.03
+```
+
+```q
+q)("JFS D";4 8 10 7 10) 0: `:/data/Fixed.txt   / the space in "JFS D" skips "Garbage"
+1001       1002       1003
+98         42.001     44.123
+ABCDEF1234 GHUJKL0123 nopqrs9876
+2015.01.01 2015.01.02 2015.01.03
+q)flip `c1`c2`c3`c4!("JFS D";4 8 10 7 10) 0: `:/data/Fixed.txt   / columns → table
+c1   c2     c3         c4
+---------------------------------
+1001 98     ABCDEF1234 2015.01.01
+1002 42.001 GHUJKL0123 2015.01.02
+1003 44.123 nopqrs9876 2015.01.03
+q)fixed:read0 `:/data/Fixed.txt
+q)("JFS D";4 8 10 7 10) 0: fixed               / also works on strings already in memory
+1001       1002       1003
+98         42.001     44.123
+ABCDEF1234 GHUJKL0123 nopqrs9876
+2015.01.01 2015.01.02 2015.01.03
+q)("JFS D";4 8 10 7 10) 0: (`:/data/Fixed.txt; 40; 80)   / (file; byte offset; byte count)
+1002       1003                                         / → only records 2 and 3
+42.001     44.123
+GHUJKL0123 nopqrs9876
+2015.01.02 2015.01.03
+```
+
+- The result is a **list of columns**. `flip` with column names turns it into a table.
+- The `(file; offset; length)` form reads part of a huge file. It must start and end exactly on record boundaries. Each record here is 39 chars + `\n` = 40 bytes. **On Windows** with `\r\n` endings it's 41 bytes, so the offsets change.
+
+### 11.5.2 Variable-Length Records
+
+`(types; delimiter) 0: …`
+
+```
+1001,DBT12345678,98.6       <- /data/Simple.csv (no header)
+1002,EQT98765432,24.75
+1004,CCR00000001,121.23
+```
+
+```q
+q)("JSF"; ",") 0: read0 `:/data/Simple.csv
+1001        1002        1004
+DBT12345678 EQT98765432 CCR00000001
+98.6        24.75       121.23
+q)flip `c1`c2`c3!("JSF"; ",") 0: read0 `:/data/Simple.csv
+c1   c2          c3
+-----------------------
+1001 DBT12345678 98.6
+1002 EQT98765432 24.75
+1004 CCR00000001 121.23
+q)("J*F"; ",") 0: read0 `:/data/Simple.csv     / * = keep as a string, not a symbol
+1001          1002          1004
+"DBT12345678" "EQT98765432" "CCR00000001"
+98.6          24.75         121.23
+```
+
+**With a header row**, `enlist` the delimiter and you get a **table** straight away:
+
+```
+id,ticker,price             <- /data/Titles.csv
+1001,DBT12345678,98.6
+1002,EQT98765432,24.7
+1004,CCR00000001,121.23
+```
+
+```q
+q)("JSF"; enlist ",") 0: `:/data/Titles.csv
+id   ticker      price
+-----------------------
+1001 DBT12345678 98.6
+1002 EQT98765432 24.7
+1004 CCR00000001 121.23
+```
+
+- **This is the line you'll use most:** `("types"; enlist ",") 0: `:file.csv` = `pd.read_csv("file.csv")`.
+- `","` gives a list of columns, `enlist ","` gives a table with the header as column names.
+
+### 11.5.3 Key-Value Records
+
+A three-char format: key type (`S` symbol or `I` int), the key-value separator, then the pair separator.
+
+```q
+q)"S=;" 0: "one=1;two=2;three=3"
+one  two  three
+,"1" ,"2" ,"3"                / keys, values (values stay strings)
+q)"S:/" 0: "one:1/two:2/three:3"
+one  two  three
+,"1" ,"2" ,"3"
+q)"I=;" 0: "1=one;2=two;3=three"
+1     2     3
+"one" "two" "three"
+q)flip `k`v!"I=;" 0: "1=one;2=two;3=three"
+k v
+---------
+1 "one"
+2 "two"
+3 "three"
+```
+
+- Useful for parsing FIX messages and similar key=value text.
+
+### 11.6 Interprocess Communication
+
+One q process can talk to another over TCP. Start a **server** that listens on a port, and a **client**:
+
+```
+>q -p 5042          / server (or \p 5042 inside a running q)
+>q                  / client
+```
+
+### 11.6.1 Communication Handle
+
+Form: `` `:host:port ``. An empty host means this machine.
+
+```q
+q)`::5042                     / localhost
+`::5042
+q)`:localhost:5042
+q)`:aerowing:5042             / machine name
+q)`:198.162.0.2:5042          / IP address
+q)`:www.myurl.com:5042        / URL
+```
+
+### 11.6.2 Opening a Connection Handle
+
+```q
+q)h:hopen `::5042             / client: connect → h is an int
+q)h "a:6*7"                   / send a string → the SERVER evaluates it
+q)h "a"
+42
+q)hclose h
+```
+
+```q
+q)a                           / on the server: a was set there
+42
+```
+
+- Positive `h` = **synchronous** (wait for the answer). `neg[h]` = **asynchronous** (fire and forget).
+- **`neg[h]` means different things depending on the handle:**
+
+| Handle from | `h data` | `neg[h] data` |
+|---|---|---|
+| a file: `` hopen `:f `` (11.4.2) | write **binary** | write **text lines** |
+| a connection: `` hopen `::5042 `` | **sync** call (waits, returns the result) | **async** call (doesn't wait, returns nothing) |
+
+- Either way, close with `hclose h` (the positive one).
+
+### 11.6.3 Remote Execution
+
+**Sending a function plus its arguments** as a list `(f; arg1; arg2; …)`:
+
+```q
+q)h:hopen `::5042             / client
+q)h ({x*y}; 6; 7)             / the function itself is sent and runs on the server
+42
+q)f:{x*y}
+q)h (f; 6; 7)
+42
+```
+
+**Better: define the function on the server and call it by name** (a symbol):
+
+```q
+q)g:{x*y}                     / server
+```
+
+```q
+q)h (`g; 6; 7)                / client
+42
+```
+
+**Remote "stored procedure":**
+
+```q
+q)t:([] c1:`a`b`c; c2:1 2 3)                   / server
+q)f:{[x] select c2 from t where c1=x}
+```
+
+```q
+q)h (`f; `b)                                   / client
+c2
+--
+2
+```
+
+- **Security gotcha:** by default a server **evaluates anything** it receives, including `h "exit 0"` or `h "hdel ..."`. Strings and sent functions are like SQL injection waiting to happen. In production, only accept `` (`name; args) `` calls to approved functions (see `.z.pg` below).
+
+### 11.6.4 Synchronous and Asynchronous Messages
+
+| | Sync `h msg` | Async `neg[h] msg` |
+|---|---|---|
+| client waits? | yes, blocks until the result | no, continues at once |
+| returns | the result | nothing |
+| order | in order | **not guaranteed** |
+| like | a normal function call / HTTP request | putting a message on a queue |
+
+```q
+q)sq:{0N!x*x}                 / server (0N! prints on the server console)
+```
+
+```q
+q)neg[h] (`sq; 5)             / client: no result comes back
+q)
+```
+
+```
+25                            / ...printed on the server console
+```
+
+```q
+q){neg[h] (`sq; 5); 42}[]     / the client doesn't wait: it returns 42 at once
+42
+```
+
+- **Gotcha:** async messages are buffered. Before `hclose`, send an empty sync "chaser", `h ""`, so the buffer is flushed.
+
+### 11.6.5 Processing Messages
+
+**Callbacks:** while the server handles a message, **`.z.w`** is the handle back to the caller:
+
+```q
+q)f:{show "Received ",string x; neg[.z.w] (`mycallback; x+1)}    / server
+```
+
+```q
+q)mycallback:{show "Returned ",string x;}                        / client
+q)neg[h] (`f; 42)
+q)"Returned 43"                                                  / the server called us back
+```
+
+- **Always call back async (`neg[.z.w]`).** A sync call back while the client is waiting on the server = **deadlock**.
+
+**Message handlers**: override these on the server to control what happens:
+
+| Handler | Runs when |
+|---|---|
+| `.z.pg` | a **sync** message arrives (p = port, g = get) |
+| `.z.ps` | an **async** message arrives (s = set) |
+| `.z.po` | a connection **opens** (argument = handle) |
+| `.z.pc` | a connection **closes** (argument = handle) |
+
+```q
+q).z.ps:{show "ignore"}       / server: ignore all async messages
+```
+
+```q
+q)neg[h] "6*7"                / client → the server prints "ignore"
+```
+
+**A safer sync handler**: only allow `` (`name; args) `` calls, with protected evaluation (10.1.8):
+
+```q
+q).z.pg:{$[-11h=type first x; .[value first x; 1_x; ::]; `unsupported]}   / server
+```
+
+```q
+q)h (`sq; 5)                  / client: call by name → allowed
+25
+q)h (`sq; `5)                 / error inside sq → caught, error text returned
+"type"
+q)h "6*7"                     / a string → refused
+`unsupported
+q)h ({x*y};6;7)               / a sent function → refused
+`unsupported
+```
+
+- `-11h=type first x` checks "is the first item a symbol?" `value` turns the name into the function. `.[f; args; ::]` = try/catch that returns the error string.
+
+**Tracking connections** with `.z.po` and `.z.pc`:
+
+```q
+q)Registry:([zw:`int$()] callback:`symbol$())          / server
+q)register:{[cb] `Registry upsert (.z.w; cb);}
+q).z.po:{`Registry upsert (x; `unregistered);}
+q).z.pc:{delete from `Registry where zw=x;}
+```
+
+```q
+q)h:hopen `::5042                                      / client connects
+```
+
+```q
+q)Registry                                             / server
+zw| callback
+--| ------------
+6 | unregistered
+```
+
+```q
+q)neg[h] (`register; `mycallback)                      / client registers
+```
+
+```q
+q)Registry                                             / server
+zw| callback
+--| ----------
+6 | mycallback
+```
+
+```q
+q)hclose h                                             / client disconnects → .z.pc removes the row
+```
+
+### 11.6.6 Remote Queries
+
+A realistic setup: save a big table to disk, serve it, and query it from a client.
+
+```q
+q)trade:mktrades[`aapl`goog`ibm; 1000000]      / mktrades from 9.3.1
+q)(`:/db/trade/) set .Q.en[`:/db;] trade       / splay it with enumerated symbols
+`:/db/trade/
+```
+
+```q
+q)\p 5042                                      / server
+q)\l /db                                       / load the database
+q)select from trade where dt=2015.01.01,sym=`ibm
+dt         tm           sym qty  px
+---------------------------------------
+2015.01.01 00:00:01.796 ibm 7080 218.74
+2015.01.01 00:00:10.581 ibm 3250 206.88
+..
+```
+
+```q
+q)h:hopen `::5042                              / client: sending a query string works...
+q)h "select from trade where dt=2015.01.01,sym=`ibm"     / ...but it's bad practice (injection)
+dt         tm           sym qty  px
+---------------------------------------
+2015.01.01 00:00:01.796 ibm 7080 218.74
+..
+```
+
+**Better**: a stored procedure on the server, written as a functional select (9.12):
+
+```q
+q)extract:{[tn;cnms;dtrng] ?[tn;enlist (within;`dt;dtrng);0b;cnms!cnms]}    / server
+```
+
+```q
+q)h (`extract;`trade;`dt`tm`sym`qty`px;2015.01.01 2015.01.02)           / client
+dt         tm           sym  qty  px
+----------------------------------------
+2015.01.01 00:00:01.194 aapl 6770 94.62
+2015.01.01 00:00:01.796 ibm  7080 218.74
+..
+```
+
+- A real production version would also validate inputs, use protected evaluation and check permissions.
+
+### 11.7 HTTP and WebSockets
+
+### 11.7.1 HTTP Connections
+
+**A q port is also a web server.** With a server on 5042, browse to:
+
+```
+http://localhost:5042/?6%2A7          → shows 42   (%2A is *)
+```
+
+- `.z.ph` handles HTTP **GET** (the default evaluates the query text). `.z.pp` handles **POST** (no default).
+
+```q
+q).z.ph:{show x 0; show x 1; string value 1_x 0}    / server: show the request, return the result
+```
+
+```
+http://localhost:5042/?6*7            → the page shows "42"
+```
+
+```q
+q)"?6*7"                              / x 0 = the query text
+Host            | "localhost:5042"    / x 1 = the HTTP headers (a dictionary)
+Connection      | "keep-alive"
+User-Agent      | "Mozilla/5.0 ..."
+..
+```
+
+### 11.7.2 Basic WebSockets
+
+- A **WebSocket** starts as an HTTP request and is then "upgraded" to a permanent two-way connection. Either side can send at any time.
+- q only supports **async** messages over WebSockets.
+- The browser uses KX's `c.js` for `serialize` and `deserialize` (q's binary format in JavaScript).
+
+Browser side (the key parts of `sample1.html`):
+
+```javascript
+var serverurl = "//localhost:5042/", c = connect(), ws;
+function connect() {
+    ws = new WebSocket("ws:" + serverurl);
+    ws.binaryType = "arraybuffer";
+    ws.onopen = function(e) {                       // on connect: send a question
+        ws.send(serialize({ payload: "What is the meaning of life?" }));
+    };
+    ws.onmessage = function(e) {                    // on reply: show it on the page
+        sayN(deserialize(e.data));
+    };
+}
+function sayN(n) { document.getElementById('answer').textContent = n; }
+```
+
+q side:
+
+```q
+q)\p 5042
+q).z.ws:{0N!-9!x; neg[.z.w] -8!42}    / .z.ws = WebSocket message handler
+```
+
+- `-9!x` **deserializes** the bytes from the browser (q prints the request dictionary).
+- `-8!42` **serializes** 42 to bytes. `neg[.z.w]` sends it back async, and the page shows **42**.
+
+### 11.7.3 Pushing Data to the Browser
+
+Once connected, the **server can push** without being asked, e.g. live prices:
+
+```q
+q)\p 4242
+q)answer:42
+q).z.po:{`requestor set x; system "t 1000";}       / on connect: remember the handle, start a 1-second timer
+q).z.ts:{neg[requestor] -8!answer; answer+:1;}     / every tick: push answer, then add 1
+```
+
+- `\t 1000` starts a timer, and **`.z.ts`** runs on every tick (like `setInterval` in JavaScript). The browser page shows 42, 43, 44… once a second.
+- The browser side is the same as above, with an empty `onopen` (it doesn't need to ask).
+- **Newer kdb+ (3.3+):** `.z.wo` and `.z.wc` run when a **WebSocket** opens or closes. `.z.po` and `.z.pc` fire for **every** connection on the port.
+
+### Chapter 11 summary
+
+| You want | q |
+|---|---|
+| to save or load any value | `` `:f set x `` / `` get `:f `` |
+| to append to a binary file | `h:hopen `:f; h data; hclose h` |
+| to write or read text lines | `` `:f 0: strings `` / `` read0 `:f `` |
+| to append text lines | `neg[h] strings` |
+| to export CSV | `` `:f.csv 0: csv 0: t `` (or `` save `:t.csv ``) |
+| to read a CSV with a header | `` ("JSF"; enlist ",") 0: `:f.csv `` |
+| to read fixed-width data | `` ("JFS D"; 4 8 10 7 10) 0: `:f `` |
+| to splay a table | `` `:db/t/ set .Q.en[`:db; t] `` |
+| to connect to a server | `` h:hopen `::5042 `` |
+| sync / async calls | `` h (`f; args) `` / `` neg[h] (`f; args) `` |
+| the caller's handle | `.z.w` |
+| handlers | `.z.pg` (sync), `.z.ps` (async), `.z.po` / `.z.pc` (open / close), `.z.ph` (HTTP), `.z.ws` (WebSocket), `.z.ts` (timer) |
+
+## 12. Workspace Organization
+
+How to organize global names with **namespaces** (called **contexts** in q), so that scripts don't overwrite each other's globals.
+
+### 12.0 Overview
+
+- The **workspace** is everything you've created in the session: variables, functions, tables, open handles and so on.
+- Locals are safe inside their function. **Globals are not**: if two scripts both define `counter`, the second one silently overwrites the first.
+- The fix is **namespaces**, like Java packages or Python modules.
+
+### 12.1 Namespaces
+
+q uses `.` as the separator. A namespace is called a **context**.
+
+| | Java | Python | q |
+|---|---|---|---|
+| a namespace | `package com.jab` | module `jab` | context `.jab` |
+| a qualified name | `com.jab.Util.x` | `jab.util.x` | `.jab.util.x` |
+
+- `.jab.x` is the variable `x` in context `.jab`.
+- **The root is different from a filesystem:** `.foo` means the **context** `foo`, **not** a root variable `foo`. A root variable `x` is just written `x`.
+- **Fact of life #1:** inside a function you can't tell from the syntax whether `x` is a local or a root global.
+- **Gotcha:** assigning to `.foo` replaces the **whole** `foo` context, not one variable.
+
+### 12.2 Contexts
+
+- A context **is just a dictionary**: names map to values.
+- Context names follow the usual name rules, plus `.`: `.a`, `.cat`, `.an_ugly_context_name`. Contexts can nest: `.cat.bengal.nuba`.
+- **Fact of life #2:** whether `.a.b` is a context or a variable depends on its **value**. A dictionary in the right format is a context; anything else is a variable.
+- **Reserved by KX:** all single-letter contexts (`.q .Q .h .j .o .u .z` …) and `.kx`. Don't put your own code there, and don't override KX functions.
+
+### 12.3 Creating Contexts
+
+There's no `mkdir` step: using a qualified name creates the context.
+
+```q
+q)answer:42                    / a root global (try to avoid these)
+q)calculate:{(x*x)+(-1*x)+1}
+q).foo.a:42                    / creates the foo context
+q).foo.double:{2*x}            / adds to the existing foo
+q).bar.a:43                    / creates bar
+q).bar.double:{2*x}            / a different double: no clash with .foo.double
+q)key `                        / list the contexts under root
+`q`Q`h`j`o`foo`bar
+q).apl.core.calc.array.fill0:{0.0^x}   / creates every level in one go
+```
+
+### 12.4 Context as Dictionary
+
+```q
+q).Q.s1 get `.                 / root in a fresh session = an empty dictionary
+"(`symbol$())!()"
+q).jab.wrong:43
+q)get `.jab                    / the dictionary behind .jab
+     | ::                      / a placeholder so the values stay a general list (any type allowed)
+wrong| 43
+q)a:42
+q)`.[`a]                       / look up a in the root dictionary
+42
+q)`.jab[`wrong]
+43
+q){a:43; `.[`a]}[]             / reaches the global a, even though the local a hides it
+42                             / the book calls this a trick: don't use it
+q){`a set 1+ get `a}[]         / the right way to read and write a global inside a function
+`a
+q)a
+43
+```
+
+- Entries are kept **sorted by name**.
+- `.jab` is a **separate** dictionary, not stored inside the root dictionary.
+- **Advice:** inside functions, use `` get `name `` and `` `name set value `` to work with globals.
+
+### 12.5 Expunging from a Context
+
+```q
+q)a:42
+q).jab.wrong:43
+q)delete a from `.             / remove a from the root (like Python's del)
+`.
+q)a
+'a                             / gone
+q)delete wrong from `.jab      / remove from a context
+`.jab
+q)\v                           / list the variables in the current context
+`symbol$()
+q)\v .jab
+`symbol$()
+```
+
+- Don't edit the dictionary by hand: use ``delete … from `ctx``.
+
+### 12.6 Saving and Loading Contexts
+
+A context is a dictionary, so it can be saved like any other value (11.1.3):
+
+```q
+q)`:/data/root set get `.      / save the whole root to a file
+`:/data/root
+q)`. set get `:/data/root      / load it back: REPLACES everything in root
+```
+
+- This gives you an easy checkpoint of your app's state, if your globals are well organized. Like pickling `globals()`.
+
+### 12.7 Working in a Context
+
+`\d` is like `cd` for contexts. The prompt shows where you are:
+
+```q
+q).jab.util.counter:0
+q).jab.util.incrctr:{[] `.jab.util.counter set 1+get `.jab.util.counter}
+q).jab.util.incrctr[]
+`.jab.util.counter
+q)\d .jab                      / "cd" into .jab
+q.jab)util.incrctr[]           / relative names now work
+`.jab.util.counter
+q.jab)util.counter
+2
+q.jab)\d .                     / back to root
+q)
+```
+
+**The tricky part:** a function binds its unqualified globals to the context that was current **when it was defined**, and that isn't visible in the code.
+
+```q
+q)state:`NY
+q).jab.f1:{[] state}           / defined from root → uses the root state
+q)\d .jab
+q.jab)state:0N                 / this is .jab.state
+q.jab)f2:{[] state}            / defined inside .jab → uses .jab.state
+q.jab)\d .
+q).jab.f1[]
+`NY
+q).jab.f2[]
+0N
+q).jab.f1
+{[] state}                     / the bodies look IDENTICAL,
+q).jab.f2
+{[] state}                     / but they read different variables!
+```
+
+- **Fact of life #3:** that binding isn't displayed, so you have to know how a function was defined.
+- **Fact of life #4:** `\d` only goes **one level** below root:
+
+```q
+q)\d .jab.util
+'.jab.util                     / error (still true in kdb+ 4.1)
+```
+
+**The book's advice: avoid `\d`. Always use fully qualified names.**
+
+```q
+q).jab.geog.state:`NY
+q).jab.geog.f1:{[] .jab.geog.state}        / no doubt about which state
+q).jab.machine.state:0N
+q).jab.machine.f2:{[] .jab.machine.state}
+q).jab.geog.f1
+{[] .jab.geog.state}
+q).jab.machine.f2
+{[] .jab.machine.state}
+```
+
+Rules of thumb:
+- Group related functions and their data in one context with a descriptive name, at any depth.
+- Use lowercase context names.
+- Define everything from root, with full names.
+- Refer to everything with full names.
+
+### Chapter 12 summary
+
+| You want | q |
+|---|---|
+| to create a context | just assign: `.ctx.x:1` |
+| to list contexts | `` key ` `` |
+| to see a context's contents | `` get `.ctx `` |
+| to read or write a global by name | `` get `x `` / `` `x set v `` |
+| to remove a name | `` delete x from `.ctx `` |
+| to list variables | `\v` / `\v .ctx` |
+| to save or restore a context | `` `:f set get `.ctx `` / `` `.ctx set get `:f `` |
+| to change the current context | `\d .ctx` (one level only, so avoid it) |
+
 ## Misc
 
 ### `cut`
