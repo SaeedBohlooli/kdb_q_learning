@@ -10,7 +10,443 @@ q)\l q4m3.q
 
 ## Contents
 
-<!-- Sections are added as I work through the chapters -->
+Click a chapter to expand its sections.
+
+<details>
+<summary><a href="#1-q-shock-and-awe"><b>1. Q Shock and Awe</b></a></summary>
+
+- [Assignment is an expression](#assignment-is-an-expression)
+- [`til`: the first n integers](#til-the-first-n-integers)
+- [Operations on whole lists: `1+til 10`](#operations-on-whole-lists-1til-10)
+- [No operator precedence: `42+2*til 10`](#no-operator-precedence-422til-10)
+- [Join: `,`](#join-)
+- [Take: `#`](#take-)
+- [Functions (lambdas): `{...}[args]`](#functions-lambdas-args)
+- [Over `/`: fold (accumulate) across a list](#over--fold-accumulate-across-a-list)
+- [Repeat a function n times with `/`: Fibonacci](#repeat-a-function-n-times-with--fibonacci)
+- [1.14 FIFO Allocation](#114-fifo-allocation)
+- [Column dictionary → table](#column-dictionary--table)
+- [Random dates](#random-dates)
+- [Sort a table: `xasc`](#sort-a-table-xasc)
+- [qSQL `select` with aggregates and `by`](#qsql-select-with-aggregates-and-by)
+- [VWAP by time bucket: `wavg` and `xbar`](#vwap-by-time-bucket-wavg-and-xbar)
+- [Max profit (one buy, then one later sell): `mins`](#max-profit-one-buy-then-one-later-sell-mins)
+- [Saving and loading files: `set`/`get`, `0:`, `read0`](#saving-and-loading-files-setget-0-read0)
+- [IPC: talking to another q process](#ipc-talking-to-another-q-process)
+- [Callbacks: the server calls the client back](#callbacks-the-server-calls-the-client-back)
+- [Symbols: the backtick `` ` ``](#symbols-the-backtick-)
+- [Timestamp vs timespan](#timestamp-vs-timespan)
+- [Getting parts of a date: `` `month$dt `` and friends](#getting-parts-of-a-date-monthdt-and-friends)
+
+</details>
+
+<details>
+<summary><a href="#2-basic-data-types-atoms"><b>2. Basic Data Types: Atoms</b></a></summary>
+
+- [Type table (the ones to remember)](#type-table-the-ones-to-remember)
+- [Integers: long (default), int, short](#integers-long-default-int-short)
+- [Floats: float (default) and real](#floats-float-default-and-real)
+- [Binary: boolean, byte, guid](#binary-boolean-byte-guid)
+- [Text: char vs symbol](#text-char-vs-symbol)
+- [Temporal types: all integer counts from 2000.01.01 or midnight](#temporal-types-all-integer-counts-from-20000101-or-midnight)
+- [Infinities: no division-by-zero errors](#infinities-no-division-by-zero-errors)
+- [Nulls: typed, and always tested with `null`](#nulls-typed-and-always-tested-with-null)
+
+</details>
+
+<details>
+<summary><a href="#3-lists"><b>3. Lists</b></a></summary>
+
+- [3.1 Defining lists, `count`, `first`, `last`](#31-defining-lists-count-first-last)
+- [3.2 Simple lists: shorter notation per type](#32-simple-lists-shorter-notation-per-type)
+- [3.3 Empty and singleton lists](#33-empty-and-singleton-lists)
+- [3.4 Indexing](#34-indexing)
+- [3.5 Combining lists](#35-combining-lists)
+- [3.6 Lists as maps](#36-lists-as-maps)
+- [3.7 Nesting and depth](#37-nesting-and-depth)
+- [3.8 Iterated indexing vs indexing at depth](#38-iterated-indexing-vs-indexing-at-depth)
+- [3.9 Indexing with lists](#39-indexing-with-lists)
+- [3.10 Elided (omitted) indices](#310-elided-omitted-indices)
+- [3.11 Rectangular lists and matrices](#311-rectangular-lists-and-matrices)
+- [3.12 Useful list operations](#312-useful-list-operations)
+
+</details>
+
+<details>
+<summary><a href="#4-operators"><b>4. Operators</b></a></summary>
+
+- [4.0 Operators and keywords are functions](#40-operators-and-keywords-are-functions)
+- [4.1 No operator precedence: evaluated right to left ("left of right")](#41-no-operator-precedence-evaluated-right-to-left-left-of-right)
+- [4.2 Match `~`: identical in shape, type and value](#42-match--identical-in-shape-type-and-value)
+- [4.3 Equality and relational operators: atomic, return booleans](#43-equality-and-relational-operators-atomic-return-booleans)
+- [4.4 Arithmetic: `+` `-` `*` `%`](#44-arithmetic-----)
+- [4.5 Greater `\|` and Lesser `&`](#45-greater--and-lesser-)
+- [4.6 Amend `op:`: update in place (like `x += 2` in C or Java)](#46-amend-op-update-in-place-like-x--2-in-c-or-java)
+- [4.7 Exponentials: `sqrt` `exp` `log` `xexp` `xlog`](#47-exponentials-sqrt-exp-log-xexp-xlog)
+- [4.8 More numeric functions](#48-more-numeric-functions)
+- [4.9 Temporal values: integer counts underneath, with no time zones](#49-temporal-values-integer-counts-underneath-with-no-time-zones)
+- [4.10 Infinities and nulls in operations](#410-infinities-and-nulls-in-operations)
+- [4.11 Alias `::`: a lazy, cached ("memoized") expression](#411-alias--a-lazy-cached-memoized-expression)
+
+</details>
+
+<details>
+<summary><a href="#5-dictionaries"><b>5. Dictionaries</b></a></summary>
+
+- [5.1 Basics](#51-basics)
+- [5.2 Operations on dictionaries](#52-operations-on-dictionaries)
+- [5.3 Column dictionaries: the basis of tables](#53-column-dictionaries-the-basis-of-tables)
+- [5.4 Flipping a column dictionary → a table](#54-flipping-a-column-dictionary--a-table)
+
+</details>
+
+<details>
+<summary><a href="#6-functions"><b>6. Functions</b></a></summary>
+
+- [6.1.1 Function Definition](#611-function-definition)
+- [6.1.2 Notation and Terminology](#612-notation-and-terminology)
+- [6.1.3 Function Application](#613-function-application)
+- [6.1.4 Functions with No Return Value](#614-functions-with-no-return-value)
+- [6.1.5 Prefix Syntax (no brackets, unary only)](#615-prefix-syntax-no-brackets-unary-only)
+- [6.1.6 Application of a Name](#616-application-of-a-name)
+- [6.1.7 Implicit Parameters `x` `y` `z`](#617-implicit-parameters-x-y-z)
+- [6.1.8 Anonymous Functions and Lambdas (dynamic dispatch)](#618-anonymous-functions-and-lambdas-dynamic-dispatch)
+- [6.1.9 The Identity Function `::`](#619-the-identity-function-)
+- [6.1.10 Functions Are Data](#6110-functions-are-data)
+- [6.2 Call-by-Name](#62-call-by-name)
+- [6.3.1 Local and Global Variables](#631-local-and-global-variables)
+- [6.3.2 Assigning Globals Inside a Function](#632-assigning-globals-inside-a-function)
+- [6.4.1 Function Projection (partial application)](#641-function-projection-partial-application)
+- [6.4.2 Operator Projection](#642-operator-projection)
+- [6.4.3 Multiple Projections](#643-multiple-projections)
+- [6.5 Everything Is a Map](#65-everything-is-a-map)
+- [6.6 Atomic Functions](#66-atomic-functions)
+- [6.7 Iterators](#67-iterators)
+- [6.7.1 Unary `each`](#671-unary-each)
+- [6.7.2 Each `'` (pairwise, zip)](#672-each--pairwise-zip)
+- [6.7.3 Each Left `\:` and 6.7.4 Each Right `/:`](#673-each-left--and-674-each-right-)
+- [6.7.5 Cross Product](#675-cross-product)
+- [6.7.6 Over `/` for Accumulation (fold / reduce)](#676-over--for-accumulation-fold--reduce)
+- [6.7.7 More Over: Iteration (unary f)](#677-more-over-iteration-unary-f)
+- [6.7.8 Scan `\` (running Over)](#678-scan--running-over)
+- [6.7.9 Each Prior `':`](#679-each-prior-)
+- [6.8 General Application](#68-general-application)
+- [6.8.1 Apply At `@` (unary)](#681-apply-at--unary)
+- [6.8.2 Apply `.` (list of arguments)](#682-apply--list-of-arguments)
+
+</details>
+
+<details>
+<summary><a href="#7-transforming-data"><b>7. Transforming Data</b></a></summary>
+
+- [7.1.1 Basic Data Types](#711-basic-data-types)
+- [7.1.2 The `type` Operator](#712-the-type-operator)
+- [7.1.3 Type of a Variable](#713-type-of-a-variable)
+- [7.2 Cast `$`](#72-cast-)
+- [7.2.1 Casts that Widen (no information lost)](#721-casts-that-widen-no-information-lost)
+- [7.2.2 Casts across Disparate Types](#722-casts-across-disparate-types)
+- [7.2.3 Casts that Narrow (information lost)](#723-casts-that-narrow-information-lost)
+- [7.2.4 Casting Integral Infinities](#724-casting-integral-infinities)
+- [7.2.5 Coercing Types](#725-coercing-types)
+- [7.2.6 Cast is Atomic](#726-cast-is-atomic)
+- [7.3.1 Data to Strings: `string`](#731-data-to-strings-string)
+- [7.3.2 Creating Symbols from Strings: `` `$ ``](#732-creating-symbols-from-strings-)
+- [7.3.3 Parsing Data from Strings: `"X"$`](#733-parsing-data-from-strings-x)
+- [7.4 Creating Typed Empty Lists](#74-creating-typed-empty-lists)
+- [7.5 Enumerations](#75-enumerations)
+- [7.5.1 Traditional Enumerations](#751-traditional-enumerations)
+- [7.5.2 Data Normalization (by hand, no `$` yet)](#752-data-normalization-by-hand-no--yet)
+- [7.5.3 Enumerating Symbols: `` `u$v ``](#753-enumerating-symbols-uv)
+- [7.5.4 Using Enumerated Symbols](#754-using-enumerated-symbols)
+- [7.5.5 Type of Enumerations](#755-type-of-enumerations)
+- [7.5.6 Updating an Enumerated List](#756-updating-an-enumerated-list)
+- [7.5.7 Dynamically Appending to an Enumeration Domain: `` `sym? ``](#757-dynamically-appending-to-an-enumeration-domain-sym)
+- [7.5.8 Resolving an Enumeration: `value`](#758-resolving-an-enumeration-value)
+
+</details>
+
+<details>
+<summary><a href="#8-tables"><b>8. Tables</b></a></summary>
+
+- [8.1.1 Table as Column Dictionary](#811-table-as-column-dictionary)
+- [8.1.2 Table Display](#812-table-display)
+- [8.1.3 Table-Definition Syntax `([] c1:L1; ...)`](#813-table-definition-syntax--c1l1-)
+- [8.1.4 Table Metadata](#814-table-metadata)
+- [8.1.5 Records](#815-records)
+- [8.1.6 Flipped Column Dictionary vs. List of Records](#816-flipped-column-dictionary-vs-list-of-records)
+- [8.2 Empty Tables and Schema](#82-empty-tables-and-schema)
+- [8.3 Basic `select` and `update`](#83-basic-select-and-update)
+- [8.4.1 and 8.4.2 Keyed Tables](#841-and-842-keyed-tables)
+- [8.4.3 Keyed-Table Definition Syntax](#843-keyed-table-definition-syntax)
+- [8.4.4 Accessing Records of a Keyed Table](#844-accessing-records-of-a-keyed-table)
+- [8.4.5 Retrieving Multiple Records](#845-retrieving-multiple-records)
+- [8.4.6 Reverse Lookup](#846-reverse-lookup)
+- [8.4.7 Components of a Keyed Table](#847-components-of-a-keyed-table)
+- [8.4.8 Tables vs. Keyed Tables: `xkey` and `n!`](#848-tables-vs-keyed-tables-xkey-and-n)
+- [8.4.9 and 8.4.10 Compound Primary Key](#849-and-8410-compound-primary-key)
+- [8.4.11 Extracting Column Data](#8411-extracting-column-data)
+- [8.5 Foreign Keys and Virtual Columns](#85-foreign-keys-and-virtual-columns)
+- [8.6 Working with Tables and Keyed Tables](#86-working-with-tables-and-keyed-tables)
+- [8.6.1 Appending Records](#861-appending-records)
+- [8.6.2 First and Last Records (with t back to its 3 rows)](#862-first-and-last-records-with-t-back-to-its-3-rows)
+- [8.6.3 Find `?`](#863-find-)
+- [8.6.4 Union with `,`](#864-union-with-)
+- [8.6.5 Coalesce `^`](#865-coalesce-)
+- [8.6.6 Column Join `,'`](#866-column-join-)
+- [8.7 Complex Column Data](#87-complex-column-data)
+- [8.7.3 Compound Foreign Key](#873-compound-foreign-key)
+- [8.8 Attributes](#88-attributes)
+- [8.8.1 Sorted `` `s# ``](#881-sorted-s)
+- [8.8.2 Unique `` `u# ``](#882-unique-u)
+- [8.8.3 Parted `` `p# ``](#883-parted-p)
+- [8.8.4 Grouped `` `g# ``](#884-grouped-g)
+- [8.8.5 Remove Attribute `` `# ``](#885-remove-attribute-)
+
+</details>
+
+<details>
+<summary><a href="#9-queries-q-sql"><b>9. Queries: q-sql</b></a></summary>
+
+- [9.1 Inserting Records](#91-inserting-records)
+- [9.1.0 Append Using Assign `,:`](#910-append-using-assign-)
+- [9.1.1 Basic `insert`](#911-basic-insert)
+- [9.1.2 Bulk Columnar Insert](#912-bulk-columnar-insert)
+- [9.1.3 Insert into Empty Tables](#913-insert-into-empty-tables)
+- [9.1.4 Insert and Foreign Keys](#914-insert-and-foreign-keys)
+- [9.1.5 Insert into Keyed Tables](#915-insert-into-keyed-tables)
+- [9.2 Upsert](#92-upsert)
+- [9.2.1 Upsert Replacing Insert](#921-upsert-replacing-insert)
+- [9.2.2 Upsert by Name or by Value](#922-upsert-by-name-or-by-value)
+- [9.2.3 Upsert on Keyed Tables](#923-upsert-on-keyed-tables)
+- [9.2.4 Upsert on Persisted Tables](#924-upsert-on-persisted-tables)
+- [9.3 The `select` Template](#93-the-select-template)
+- [9.3.1 Syntax](#931-syntax)
+- [9.3.2 The Select Phrase](#932-the-select-phrase)
+- [9.3.2.1 Result Column Names](#9321-result-column-names)
+- [9.3.2.2 The Virtual Column `i`](#9322-the-virtual-column-i)
+- [9.3.2.3 `select distinct`](#9323-select-distinct)
+- [9.3.2.4 `select[]` (Limit and Sort)](#9324-select-limit-and-sort)
+- [9.3.2.5 Select on Nested Columns](#9325-select-on-nested-columns)
+- [9.3.3 Filtering with `where`](#933-filtering-with-where)
+- [9.3.3.1 Basic `where`](#9331-basic-where)
+- [9.3.3.2 `i` in `where` (Paging)](#9332-i-in-where-paging)
+- [9.3.3.3 Multiple Where Subphrases](#9333-multiple-where-subphrases)
+- [9.3.3.4 Nested (String) Columns in `where`](#9334-nested-string-columns-in-where)
+- [9.3.3.5 `fby` in `where` (Filter by a Group Aggregate)](#9335-fby-in-where-filter-by-a-group-aggregate)
+- [9.3.4 Grouping and Aggregation](#934-grouping-and-aggregation)
+- [9.3.4.1 Aggregation without Grouping](#9341-aggregation-without-grouping)
+- [9.3.4.2 Grouping without Aggregation](#9342-grouping-without-aggregation)
+- [9.3.4.3 Grouping with Aggregation](#9343-grouping-with-aggregation)
+- [9.4 The `exec` Template](#94-the-exec-template)
+- [9.5 The `update` Template](#95-the-update-template)
+- [9.5.1 Basic `update`](#951-basic-update)
+- [9.5.2 `update` with `by`](#952-update-with-by)
+- [9.6 The `delete` Template](#96-the-delete-template)
+- [9.7 Sorting](#97-sorting)
+- [9.8 Renaming and Rearranging Columns](#98-renaming-and-rearranging-columns)
+- [9.9 Joins](#99-joins)
+- [9.9.1 Implicit Join (Foreign Keys)](#991-implicit-join-foreign-keys)
+- [9.9.2 Ad hoc Left Join `lj`](#992-ad-hoc-left-join-lj)
+- [9.9.3 Column Lookup](#993-column-lookup)
+- [9.9.4 Ad hoc Inner Join `ij`](#994-ad-hoc-inner-join-ij)
+- [9.9.5 Equi-join `ej`](#995-equi-join-ej)
+- [9.9.6 Plus Join `pj`](#996-plus-join-pj)
+- [9.9.7 Union Join `,` and `uj`](#997-union-join--and-uj)
+- [9.9.8 As-of Joins `aj`, `aj0`, `asof`](#998-as-of-joins-aj-aj0-asof)
+- [9.9.9 Window Join `wj`, `wj1`](#999-window-join-wj-wj1)
+- [9.10 Parameterized Queries](#910-parameterized-queries)
+- [9.11 Views](#911-views)
+- [9.12 Functional Forms](#912-functional-forms)
+- [9.12.1 Functional `select`](#9121-functional-select)
+- [9.12.2 Functional `exec`](#9122-functional-exec)
+- [9.12.3 Functional `update`](#9123-functional-update)
+- [9.12.4 Functional `delete`](#9124-functional-delete)
+- [9.13 Examples](#913-examples)
+- [9.13.1 The `trades` Table](#9131-the-trades-table)
+- [9.13.2 The `instrument` Table](#9132-the-instrument-table)
+- [9.13.3 Basic Queries](#9133-basic-queries)
+- [9.13.4 Meaty Queries](#9134-meaty-queries)
+- [9.13.5 Excursion: Pivot Table](#9135-excursion-pivot-table)
+
+</details>
+
+<details>
+<summary><a href="#10-execution-control"><b>10. Execution Control</b></a></summary>
+
+- [10.1 Control Flow](#101-control-flow)
+- [10.1.1 Basic Conditional Evaluation `$[c; t; f]`](#1011-basic-conditional-evaluation-c-t-f)
+- [10.1.2 Extended Conditional Evaluation](#1012-extended-conditional-evaluation)
+- [10.1.3 Vector Conditional Evaluation `?[vb; t; f]`](#1013-vector-conditional-evaluation-vb-t-f)
+- [10.1.4 `if`](#1014-if)
+- [10.1.5 `do` (repeat n times)](#1015-do-repeat-n-times)
+- [10.1.6 `while`](#1016-while)
+- [10.1.7 Return `:` and Signal `'`](#1017-return--and-signal-)
+- [10.1.8 Protected Evaluation (try/catch)](#1018-protected-evaluation-trycatch)
+- [10.2 Debugging](#102-debugging)
+- [10.3 Scripts](#103-scripts)
+- [10.3.1 Creating and Loading a Script](#1031-creating-and-loading-a-script)
+- [10.3.2 Blocks (comments and multi-line code)](#1032-blocks-comments-and-multi-line-code)
+- [10.3.3 Passing Parameters](#1033-passing-parameters)
+
+</details>
+
+<details>
+<summary><a href="#11-io"><b>11. I/O</b></a></summary>
+
+- [11.1 Binary Data](#111-binary-data)
+- [11.1.1 File Handles](#1111-file-handles)
+- [11.1.2 `hcount` and `hdel`](#1112-hcount-and-hdel)
+- [11.1.3 Serializing and Deserializing q Entities](#1113-serializing-and-deserializing-q-entities)
+- [11.1.4 Binary Data Files](#1114-binary-data-files)
+- [11.1.5 Writing and Reading Binary](#1115-writing-and-reading-binary)
+- [11.1.6 Using Apply Amend](#1116-using-apply-amend)
+- [11.2 Save and Load on Tables](#112-save-and-load-on-tables)
+- [11.3 Splayed Tables](#113-splayed-tables)
+- [11.4 Text Data](#114-text-data)
+- [11.4.1 Reading and Writing Text Files](#1141-reading-and-writing-text-files)
+- [11.4.2 Using `hopen` and `hclose`](#1142-using-hopen-and-hclose)
+- [11.4.3 Preparing Text](#1143-preparing-text)
+- [11.5 Parsing Records](#115-parsing-records)
+- [11.5.1 Fixed-Width Records](#1151-fixed-width-records)
+- [11.5.2 Variable-Length Records](#1152-variable-length-records)
+- [11.5.3 Key-Value Records](#1153-key-value-records)
+- [11.6 Interprocess Communication](#116-interprocess-communication)
+- [11.6.1 Communication Handle](#1161-communication-handle)
+- [11.6.2 Opening a Connection Handle](#1162-opening-a-connection-handle)
+- [11.6.3 Remote Execution](#1163-remote-execution)
+- [11.6.4 Synchronous and Asynchronous Messages](#1164-synchronous-and-asynchronous-messages)
+- [11.6.5 Processing Messages](#1165-processing-messages)
+- [11.6.6 Remote Queries](#1166-remote-queries)
+- [11.7 HTTP and WebSockets](#117-http-and-websockets)
+- [11.7.1 HTTP Connections](#1171-http-connections)
+- [11.7.2 Basic WebSockets](#1172-basic-websockets)
+- [11.7.3 Pushing Data to the Browser](#1173-pushing-data-to-the-browser)
+- [Chapter 11 summary](#chapter-11-summary)
+
+</details>
+
+<details>
+<summary><a href="#12-workspace-organization"><b>12. Workspace Organization</b></a></summary>
+
+- [12.0 Overview](#120-overview)
+- [12.1 Namespaces](#121-namespaces)
+- [12.2 Contexts](#122-contexts)
+- [12.3 Creating Contexts](#123-creating-contexts)
+- [12.4 Context as Dictionary](#124-context-as-dictionary)
+- [12.5 Expunging from a Context](#125-expunging-from-a-context)
+- [12.6 Saving and Loading Contexts](#126-saving-and-loading-contexts)
+- [12.7 Working in a Context](#127-working-in-a-context)
+- [Chapter 12 summary](#chapter-12-summary)
+
+</details>
+
+<details>
+<summary><a href="#13-commands-and-system-variables"><b>13. Commands and System Variables</b></a></summary>
+
+- [13.1 Command Format](#131-command-format)
+- [13.1.1 List Tables `\a`](#1311-list-tables-a)
+- [13.1.2 Views `\b`](#1312-views-b)
+- [13.1.3 Pending Views `\B`](#1313-pending-views-b)
+- [13.1.4 Console Size `\c`](#1314-console-size-c)
+- [13.1.5 Web Console Size `\C`](#1315-web-console-size-c)
+- [13.1.6 Change OS Directory `\cd`](#1316-change-os-directory-cd)
+- [13.1.7 Context `\d`](#1317-context-d)
+- [13.1.8 Error Trap `\e`](#1318-error-trap-e)
+- [13.1.9 Functions `\f`](#1319-functions-f)
+- [13.1.10 Garbage Collection `\g`](#13110-garbage-collection-g)
+- [13.1.11 Load `\l`](#13111-load-l)
+- [13.1.12 GMT Offset `\o`](#13112-gmt-offset-o)
+- [13.1.13 Port `\p`](#13113-port-p)
+- [13.1.14 Display Precision `\P`](#13114-display-precision-p)
+- [13.1.15 Replication `\r`](#13115-replication-r)
+- [13.1.16 Slaves `\s`](#13116-slaves-s)
+- [13.1.17 Random Seed `\S`](#13117-random-seed-s)
+- [13.1.18 Timer `\t`](#13118-timer-t)
+- [13.1.19 Elapsed Time `\t expr`](#13119-elapsed-time-t-expr)
+- [13.1.20 Time and Space `\ts expr`](#13120-time-and-space-ts-expr)
+- [13.1.21 Timeout `\T`](#13121-timeout-t)
+- [13.1.22 Reload Passwords `\u`](#13122-reload-passwords-u)
+- [13.1.23 Variables `\v`](#13123-variables-v)
+- [13.1.24 Workspace `\w`](#13124-workspace-w)
+- [13.1.25 Week Offset `\W`](#13125-week-offset-w)
+- [13.1.26 Restore a Handler `\x`](#13126-restore-a-handler-x)
+- [13.1.27 Date Format `\z`](#13127-date-format-z)
+- [13.1.28 Lock a Script `\_`](#13128-lock-a-script-_)
+- [13.1.29 Redirect Output `\1` and `\2`](#13129-redirect-output-1-and-2)
+- [13.1.30 Operating System Commands](#13130-operating-system-commands)
+- [13.1.31 Interrupt: Ctrl-C and Ctrl-Z](#13131-interrupt-ctrl-c-and-ctrl-z)
+- [13.1.32 Terminate `\`](#13132-terminate-)
+- [13.1.33 Exit `\\`](#13133-exit-)
+- [13.2 Command Line Parameters](#132-command-line-parameters)
+- [13.2.6 Logging `-l` (the hard one)](#1326-logging--l-the-hard-one)
+- [13.3 System Variables `.z.*`](#133-system-variables-z)
+- [Chapter 13 summary](#chapter-13-summary)
+
+</details>
+
+<details>
+<summary><a href="#14-introduction-to-kdb"><b>14. Introduction to Kdb+</b></a></summary>
+
+- [14.1 Tables in Memory and Serialization](#141-tables-in-memory-and-serialization)
+- [14.1.1 Tables and Keyed Tables (recap)](#1411-tables-and-keyed-tables-recap)
+- [14.1.2 Foreign Keys and Link Columns](#1412-foreign-keys-and-link-columns)
+- [14.1.3 Serializing Tables](#1413-serializing-tables)
+- [14.1.4 Operating on Serialized Tables](#1414-operating-on-serialized-tables)
+- [14.1.5 The Database View](#1415-the-database-view)
+- [14.2 Splayed Tables](#142-splayed-tables)
+- [14.2.0 Splaying a Table](#1420-splaying-a-table)
+- [14.2.1 Creating Splayed Tables](#1421-creating-splayed-tables)
+- [14.2.2 Splayed Tables with Symbol Columns](#1422-splayed-tables-with-symbol-columns)
+- [14.2.3 Nested Columns](#1423-nested-columns)
+- [14.2.4 Basic Operations](#1424-basic-operations)
+- [14.2.5 Operations on a Splayed Directory](#1425-operations-on-a-splayed-directory)
+- [14.2.6 Appending](#1426-appending)
+- [14.2.7 Manual Operations](#1427-manual-operations)
+- [14.2.8 Working with sym Files](#1428-working-with-sym-files)
+- [14.2.9 Splayed Tables with Link Columns](#1429-splayed-tables-with-link-columns)
+- [14.2.10 Query Execution on Splayed Tables](#14210-query-execution-on-splayed-tables)
+- [14.3 Partitioned Tables](#143-partitioned-tables)
+- [14.3.1 Partitions](#1431-partitions)
+- [14.3.2 Partition Domain](#1432-partition-domain)
+- [14.3.3 Creating Partitioned Tables](#1433-creating-partitioned-tables)
+- [14.3.4 Working with Partitioned Tables](#1434-working-with-partitioned-tables)
+- [14.3.5 Virtual Column `i`](#1435-virtual-column-i)
+- [14.3.6 Query Execution on Partitioned Tables](#1436-query-execution-on-partitioned-tables)
+- [14.3.7 Map-Reduce](#1437-map-reduce)
+- [14.3.8 Multiple Partitioned Tables](#1438-multiple-partitioned-tables)
+- [14.3.9 Other Partition Domain Types](#1439-other-partition-domain-types)
+- [14.3.10 Partitioned Tables with Links](#14310-partitioned-tables-with-links)
+- [14.4 Segmented Tables](#144-segmented-tables)
+- [14.4.1 Segments](#1441-segments)
+- [14.4.2 Segmentation vs. Partitions](#1442-segmentation-vs-partitions)
+- [14.4.3 Creating Segmented Tables](#1443-creating-segmented-tables)
+- [14.4.4 Multiple Segmented Tables](#1444-multiple-segmented-tables)
+- [14.4.5 Query Execution on Segmented Tables](#1445-query-execution-on-segmented-tables)
+- [14.4.6 Balancing Threads and Cores](#1446-balancing-threads-and-cores)
+- [14.4.7 Sample Performance Data](#1447-sample-performance-data)
+- [14.5 Utilities for Splaying and Partitioning](#145-utilities-for-splaying-and-partitioning)
+- [14.6 Kdb+ Database](#146-kdb-database)
+- [14.6.1 Comparing to an RDBMS](#1461-comparing-to-an-rdbms)
+- [14.6.2 Physical Layout](#1462-physical-layout)
+- [14.6.3 Creating and Populating / Startup](#1463-creating-and-populating--startup)
+- [14.7 Putting It All Together](#147-putting-it-all-together)
+- [14.8 There's No Place Like QHOME](#148-theres-no-place-like-qhome)
+- [14.8.1 The Environment Variables](#1481-the-environment-variables)
+- [14.8.2 Where q Looks for Files](#1482-where-q-looks-for-files)
+- [Chapter 14 summary](#chapter-14-summary)
+
+</details>
+
+<details>
+<summary><a href="#misc"><b>Misc</b></a></summary>
+
+- [`cut`](#cut)
+- [Each `'` (pairwise, like zip)](#each--pairwise-like-zip)
+- [Atomic functions (why q is a "vector language")](#atomic-functions-why-q-is-a-vector-language)
+- [Cross product and `raze`](#cross-product-and-raze)
+
+</details>
+
 
 ## 1. Q Shock and Awe
 
@@ -7445,6 +7881,1508 @@ Rules of thumb:
 | to save or restore a context | `` `:f set get `.ctx `` / `` `.ctx set get `:f `` |
 | to change the current context | `\d .ctx` (one level only, so avoid it) |
 
+## 13. Commands and System Variables
+
+The "control panel" of a q session. It has three parts:
+
+| Part | Looks like | Like |
+|---|---|---|
+| **commands** (13.1) | `\p 5042`, `\t`, `\l file.q` | shell or IPython magic commands (`%timeit`, `%cd`) |
+| **command-line parameters** (13.2) | `q script.q -p 5042 -s 4` | `java -Xmx4g ...` / `python -X ...` startup flags |
+| **system variables** (13.3) | `.z.p`, `.z.pg`, `.z.ts` | `System.currentTimeMillis()`, `os.getpid()`, plus event-handler hooks |
+
+### 13.1 Command Format
+
+- A **backslash**, then the command name, then **one space** and an optional parameter: `\p 5042`.
+- Names are **case-sensitive**: `\p` (port) and `\P` (precision) are different commands.
+- **With no parameter, a command shows the current value.** With one, it sets it: `\p` shows the port, `\p 5042` sets it.
+- **In code, use `system`** with the command as a string, **without** the backslash:
+
+```q
+q)system "p 5042"          / same as \p 5042, but usable inside functions and scripts
+q)system "p"               / read a value back into a variable
+5042i
+```
+
+- You *could* use `value "\\p 5042"`, but the book says never to do that in production. `system` checks the command for you, and there's no escaped backslash to get wrong.
+
+### 13.1.1 List Tables `\a`
+
+```q
+q)\a                       / tables in the current context
+`symbol$()
+q)t:([] c1:`a`b`c; c2:10 20 30)
+q)\a
+,`t
+q).jab.t:([] c1:`a`b`c; c2:10 20 30)
+q)\a .jab                  / tables in another context
+,`t
+```
+
+### 13.1.2 Views `\b`
+
+```q
+q)\b
+`symbol$()
+q)a:42
+q)b::a+1                   / views (9.11)
+q)c::b*b
+q)\b                       / list the views
+`s#`b`c
+```
+
+- **Gotcha:** define each view **on its own line**. In a script, `a:42; b::a+1` on one line does **not** make `b` a view. Inside a multi-statement line, `::` is just a global assignment.
+
+### 13.1.3 Pending Views `\B`
+
+A view is **lazy**: it's only recalculated when you use it. `\B` lists views that are out of date.
+
+```q
+q)x:42
+q)a::x+1
+q)\B                       / a hasn't been calculated yet
+,`a
+q)a                        / using it → it is calculated
+43
+q)\B                       / now up to date
+`symbol$()
+```
+
+### 13.1.4 Console Size `\c`
+
+```q
+q)\c                       / rows and columns (default 25 80)
+25 80i
+q)\c 10 20                 / tiny console
+q)2#enlist "abcdefghijkmlnopqrstuvwxyz"
+"abcdefghijkmlnop.."       / cut at 20 columns → the ".." you've seen before
+"abcdefghijkmlnop.."
+```
+
+- This is the fix for the `..` truncation: `\c 50 200`. To make it permanent, put it in `q.q` in your QHOME folder, which q loads at startup.
+
+### 13.1.5 Web Console Size `\C`
+
+The same as `\c`, but for results shown in a **browser** (11.7.1). Open a port, browse to `http://localhost:5042/?10 cut til 20`, then `\C 10 20` and refresh. The rows are cut off with `..`.
+
+### 13.1.6 Change OS Directory `\cd`
+
+```q
+q)\cd                      / show the current folder (like pwd)
+"/Users/jeffry"
+q)\cd /data/new            / change folder (created if it doesn't exist)
+```
+
+- On Windows: `\cd C:/q`, and `\dir` instead of `\ls`.
+
+### 13.1.7 Context `\d`
+
+```q
+q)\d                       / current context
+`.
+q)\d .jab                  / switch (created if needed)
+q.jab)\d
+`.jab
+q.jab)\d .                 / back to root
+q)
+```
+
+- See 12.7. The book's advice: **avoid `\d`** and use full names.
+
+### 13.1.8 Error Trap `\e`
+
+- `\e 0` (the default): if a **client's** request (IPC) errors on the server, the error goes back to the client and the server carries on. **This is what you want in production.**
+- `\e 1`: the server **stops at the error** (`q))` prompt, 10.2) so you can debug it. Use it only in development.
+
+### 13.1.9 Functions `\f`
+
+```q
+q)\f
+`symbol$()
+q)f:{x*x}
+q)g:{x*x*x}
+q)\f                       / function names in this context
+`s#`f`g
+q).jab.f:{[] 42}
+q)\f .jab
+,`f
+```
+
+### 13.1.10 Garbage Collection `\g`
+
+How q handles memory (from KX's CTO):
+
+- q uses **reference counting**: an object is freed as soon as nothing refers to it. There's no Java/Python-style GC pause.
+- Freed memory usually goes back to **q's own heap** (for reuse), not to the operating system.
+- `\g 1`: big blocks (64 MB or more) go straight back to the OS. `\g 0` (default): keep them.
+- **`.Q.gc[]`** = "tidy the heap and give unused big blocks back to the OS". Call it after deleting a huge table if you want the memory to show as free.
+- If q can't get more memory, it runs `.Q.gc[]` and tries again. If that fails it **exits with `'wsfull`** (workspace full).
+
+### 13.1.11 Load `\l`
+
+`\l` loads a **file** or a **folder**:
+
+| `\l` target | What happens |
+|---|---|
+| a script `x.q` | runs it line by line (10.3) |
+| a serialized file (e.g. `sym`) | loads it into a variable named after the file (11.1.3) |
+| a splayed table folder | maps it as a table named after the folder (11.3) |
+| a database root folder | loads every table in it, then runs any scripts |
+
+```q
+q)\l /mypath/sp.q          / run a script
+q)\l /mypath/db            / load a database
+q)\l .                     / reload the current database (after new data was written)
+```
+
+- **Gotcha:** loading a database folder **changes the OS working directory** to that folder.
+
+### 13.1.12 GMT Offset `\o`
+
+q has **two clocks**: **lowercase = GMT/UTC**, **UPPERCASE = local time**.
+
+```q
+q).z.t                     / GMT time
+15:20:10.892
+q).z.T                     / local time (New York)
+11:20:07.700
+q)\o                       / offset: null = use the operating system's time zone
+0Ni
+q).z.t-.z.T
+04:00:00.000
+q)\o -10                   / pretend we're in Hawaii (UTC-10)
+q).z.T
+05:21:23.155
+q).z.t-.z.T
+10:00:00.000
+```
+
+- An offset below 24 is **hours**, 24 or more is **minutes** (for zones like India's +5:30, use `\o 330`).
+
+### 13.1.13 Port `\p`
+
+```q
+q)\p                       / 0 = no port open: no one can connect
+0i
+q)\p 5042                  / open port 5042: now this q is a server (11.6)
+q)\p
+5042i
+q)\p 0                     / close the port
+```
+
+- **Security:** an open port accepts **anyone** on the network, including web browsers, and by default runs whatever they send. In production, add user checks (`-u`, `.z.pw`) and a safe `.z.pg` (11.6.5).
+
+### 13.1.14 Display Precision `\P`
+
+```q
+q)\P                       / digits shown (default 7)
+7i
+q)1%3
+0.3333333
+q)\P 0                     / 0 = show everything
+q)1%3
+0.33333333333333331        / the real stored double (17 digits, rounding error visible)
+q)2%3
+0.66666666666666663
+```
+
+- **Only the display changes**, never the stored value. It's like `pd.set_option("display.precision", ...)`.
+- To format a number as a string with fixed decimals, use `.Q.f` or `.Q.fmt`: `.Q.f[2;3.14159]` → `"3.14"`.
+
+### 13.1.15 Replication `\r`
+
+Reserved for replicating servers. Don't use it by hand.
+
+### 13.1.16 Slaves `\s`
+
+Read-only: how many worker threads q was started with (`-s`, 13.2.13). They're used by `peach` (parallel each). Newer docs call them **secondary threads**.
+
+### 13.1.17 Random Seed `\S`
+
+```q
+q)\S                       / the seed (default -314159)
+-314159i
+q)5?10
+8 1 9 5 4
+q)5?10
+6 6 1 8 5
+q)\S -314159               / reset the seed...
+q)5?10
+8 1 9 5 4                  / ...same "random" numbers again
+```
+
+- Like `random.seed(...)` in Python or `new Random(seed)` in Java.
+- **Every fresh q session starts with the same seed**, so `5?10` gives `8 1 9 5 4` every time you start q. For different numbers each run, use `\S` with something that changes, e.g. `system "S ",string `int$.z.t`.
+
+### 13.1.18 Timer `\t`
+
+**Run a function every N milliseconds**, like `setInterval` in JavaScript or a Java `ScheduledExecutorService`:
+
+```q
+q).z.ts:{show .z.P}        / 1. define what to do on each tick
+q)\t 2000                  / 2. start: tick every 2000 ms
+q)2015.03.24D10:59:34.993826000
+2015.03.24D10:59:36.993888000
+2015.03.24D10:59:38.992911000
+\t 0                       / 3. stop (type it even while output is scrolling)
+q)
+```
+
+- `.z.ts` is the handler and `\t N` is the interval. You need both.
+- The ticks aren't exact to the millisecond. They depend on the OS clock.
+- Real uses: publish data every second, flush a buffer, a heartbeat check. See 11.7.3.
+
+### 13.1.19 Elapsed Time `\t expr`
+
+**The same `\t`, followed by an expression, means "time this":**
+
+```q
+q)\t sum til 100000        / milliseconds
+0                          / too fast to measure once...
+q)\t:1000 sum til 100000   / ...so run it 1000 times
+453
+```
+
+- Like `%timeit` in IPython or `System.nanoTime()` before and after in Java.
+- **Don't mix them up:** `\t 2000` (a number) **sets the timer**. `\t expr` (code) **times the code**.
+
+### 13.1.20 Time and Space `\ts expr`
+
+```q
+q)\ts log til 100000       / milliseconds, bytes of memory used
+4 3145856
+q)\ts:100 log til 100000   / 100 times
+248 3145824
+```
+
+- 3145856 bytes ≈ 3 MB: the 100,000 floats (800 KB), plus q's working memory, rounded up to its block size.
+- Use it to compare two ways of writing a query: faster **and** smaller.
+
+### 13.1.21 Timeout `\T`
+
+`\T 10` stops any **client** request that runs longer than 10 seconds (`'stop`). It protects a server from someone's runaway query. The default is 0 (no limit).
+
+### 13.1.22 Reload Passwords `\u`
+
+Reloads the user/password file given with `-u` (13.2.17) without restarting q.
+
+### 13.1.23 Variables `\v`
+
+```q
+q)\v
+`symbol$()
+q)a:b:c:42
+q)\v                       / variables in the current context
+`a`b`c
+q).jab.a:43
+q)\v .jab
+,`a
+```
+
+- `\a` lists tables, `\f` functions and `\v` variables. It's like `dir()` or `globals()` in Python.
+
+### 13.1.24 Workspace `\w`
+
+**Memory usage**, like Java's `Runtime.totalMemory()`. Returns 6 numbers, all in bytes:
+
+```q
+q)\w
+118256 67108864 67108864 0 0 17179869184
+q)bigdata:til 200000000    / 200 million longs = 1.6 GB
+q)\w
+2147601952 2214592512 2214592512 0 0 17179869184
+```
+
+| # | Meaning | Before → after |
+|---|---|---|
+| 1 | **in use** now | 118 KB → 2.1 GB |
+| 2 | **heap** (memory q has taken from the OS) | 64 MB → 2.2 GB |
+| 3 | the most heap used so far (peak) | |
+| 4 | the limit set with `-w` (0 = none) | |
+| 5 | mapped files (splayed tables from disk) | |
+| 6 | the machine's **physical RAM** | 16 GB |
+
+```q
+q)\w 0                     / symbols: how many, and the bytes they use
+566 18470
+```
+
+- Symbols are **never freed** (they're interned, like Java's string pool). Creating millions of unique symbols, e.g. `1000000?`5`, permanently uses memory. That's why 11.5.2 says to use strings (`*`) for unique text.
+
+### 13.1.25 Week Offset `\W`
+
+Which day **starts a week**, for casting to `` `week ``. 0 = Saturday, 1 = Sunday, **2 = Monday (default)**.
+
+```q
+q)\W
+2i
+q)group `week$2015.01.01+til 10          / 10 days from Thu 1 Jan 2015
+2014.12.29| 0 1 2 3                      / week starting Monday 29 Dec: days 0-3 (Thu-Sun)
+2015.01.05| 4 5 6 7 8 9                  / week starting Monday 5 Jan
+q)\W 0                                   / weeks start on Saturday
+q)group `week$2015.01.01+til 10
+2014.12.27| 0 1                          / Sat 27 Dec: Thu, Fri
+2015.01.03| 2 3 4 5 6 7 8                / Sat 3 Jan
+2015.01.10| ,9
+q)\W 1                                   / weeks start on Sunday
+q)group `week$2015.01.01+til 10
+2014.12.28| 0 1 2
+2015.01.04| 3 4 5 6 7 8 9
+```
+
+- `` `week$date `` returns the **first day of that date's week**. `group` collects the indexes of the days in each week.
+
+### 13.1.26 Restore a Handler `\x`
+
+Undo your own `.z.*` handler and go back to q's default:
+
+```q
+q).z.pi:{"==>",.Q.s value x}     / .z.pi = "what happens when I type at the console"
+q)42
+==>42                            / every result now gets a prefix
+q)43
+==>43
+q)\x .z.pi                       / remove it
+==>q)43
+43                               / back to normal
+```
+
+- It doesn't work for `.z.ph`, because that has no default to go back to.
+
+### 13.1.27 Date Format `\z`
+
+How `"D"$` reads **slash dates**: month first (US, the default) or day first (UK/Europe):
+
+```q
+q)\z                             / 0 = mm/dd/yyyy
+0i
+q)"D"$"12/31/2015"
+2015.12.31
+q)"D"$"31/12/2015"
+0Nd                              / there's no month 31 → null, NOT an error
+q)\z 1                           / 1 = dd/mm/yyyy
+q)"D"$"12/31/2015"
+0Nd
+q)"D"$"31/12/2015"
+2015.12.31
+```
+
+- **Gotcha:** a wrong format gives a **silent null**, not an error, so check for nulls after parsing a CSV. The `yyyy.mm.dd` and `yyyy-mm-dd` forms always work, whatever `\z` is set to.
+
+### 13.1.28 Lock a Script `\_`
+
+**Ship code without showing the source**, a bit like distributing only `.class` files instead of `.java`:
+
+```q
+q)\_ sensitive.q                 / creates sensitive.q_ (scrambled)
+`sensitive.q_
+q)\l sensitive.q_                / load the locked version
+q)secret
+42
+q)reveal[]                       / the functions work...
+42
+q)reveal                         / ...but the source is hidden
+locked
+```
+
+- `\_` with no argument shows whether the session was started with `-b` (13.2.1).
+
+### 13.1.29 Redirect Output `\1` and `\2`
+
+Send stdout (`\1`) or stderr (`\2`) to a file, like `> out.txt` and `2> err.txt` in a shell:
+
+```q
+q)\1 /data/out.txt
+q)1+2*til 5                      / the result goes to out.txt, not the screen
+q)\2 /data/err.txt
+q)6*`7                           / the error goes to err.txt
+```
+
+```
+out.txt:  1 3 5 7 9
+err.txt:  q)'type
+```
+
+### 13.1.30 Operating System Commands
+
+**Anything that isn't a q command goes to the OS shell**, and the output comes back as a list of strings:
+
+```q
+q)\pwd                           / Linux/Mac (on Windows: \cd or \dir)
+"/q4m"
+q)\ls /pages
+"c.js"
+"sample0.html"
+..
+q)pages:system "ls /pages"       / the same, in code → a list of strings
+```
+
+- On Windows: `system "dir"`, `system "echo %USERNAME%"`.
+- **Gotcha:** if the OS command fails, q raises `'os`. In code, wrap it in protected evaluation (10.1.8): `@[system; "dir nothere"; {"failed: ",x}]`.
+
+### 13.1.31 Interrupt: Ctrl-C and Ctrl-Z
+
+- **Ctrl-C** stops a long-running calculation (a very tight loop may not notice it right away).
+- **Ctrl-Z** **kills the q session**, and everything in memory is lost.
+
+### 13.1.32 Terminate `\`
+
+**A single `\` leaves one level of a suspended function** (the `q))` prompt, 10.2):
+
+```q
+q)f:{x*y}
+q)f[2;`3]
+'type                            / number * symbol → error, f is paused
+q))\                             / leave the paused function
+q)
+```
+
+- **Gotcha:** typing `\` at the **normal** `q)` prompt switches to the **k language** (the language q is built on). The `q)` prompt disappears and many q keywords stop working. Type `\` again to get back to q.
+
+If your prompt ever "disappears", type `\` and press Enter.
+
+### 13.1.33 Exit `\\`
+
+`\\` **ends the q process at once**, with **no "are you sure?"** and no save. In code, use **`exit 0`** (or another exit code, like `System.exit(n)`).
+
+### 13.2 Command Line Parameters
+
+Startup flags:
+
+```
+q [file or folder] [-flag value] ...
+q trade.q -p 5042 -s 4 -c 50 200
+```
+
+- A file or folder name right after `q` is loaded at startup, like `\l`.
+- Most flags are the startup version of a `\` command:
+
+| Flag | What it does | Same as |
+|---|---|---|
+| `-b` | **block** clients from changing anything (read-only server; the console is still allowed) | |
+| `-c r c` | console size (default 25 80) | `\c` |
+| `-C r c` | web console size (default 36 2000) | `\C` |
+| `-e 0/1` | error trapping for client requests | `\e` |
+| `-g 0/1` | garbage collection mode | `\g` |
+| `-l` / `-L` | **log** client updates to disk (see below) | |
+| `-o n` | GMT offset | `\o` |
+| `-p n` | open a port | `\p` |
+| `-p -n` | open a port in **multithreaded** mode (each client request in its own thread) | |
+| `-P n` | display precision | `\P` |
+| `-q` | **quiet**: no banner, no prompt (for scripts and services) | |
+| `-r` | start a replicating server | |
+| `-s n` | n worker threads for `peach` | `\s` |
+| `-t ms` | timer interval | `\t` |
+| `-T sec` | client request timeout | `\T` |
+| `-u 1` | **disable** OS commands (`system`, `\ls`, …) | |
+| `-u file` | check client logins against a user:password file; clients can only touch files **under the database folder** | `\u` |
+| `-U file` | the same login check, but **no** folder restriction | |
+| `-w MB` | memory limit; exceeding it → `'wsfull` and q **exits** | |
+| `-W n` | week start day | `\W` |
+| `-z 0/1` | date format | `\z` |
+
+### 13.2.6 Logging `-l` (the hard one)
+
+**A simple crash-recovery system**, like a database's write-ahead log:
+
+- Every **update** a client sends is appended to a `.log` file.
+- `\l` (with no argument) takes a **checkpoint**: it saves the whole root context to a `.qdb` file and empties the log.
+- After a crash, start q the same way. It loads the `.qdb` (the last checkpoint), then **replays** the `.log` (everything since). You're back where you were.
+
+```
+>q /data/logdemo -l              / uses /data/logdemo.log and /data/logdemo.qdb
+q)0 "a:42"                       / handle 0 = "send to myself", so it's logged
+q)0 "b:43"
+q)\l                             / checkpoint
+q)\\                             / quit (or crash)
+>q /data/logdemo -l              / restart → restored
+q)a
+42
+q)b
+43
+```
+
+- Only **messages** are logged. `a:42` typed directly at the console is not; that's why the demo uses `0 "..."`. Handle **0** is the process itself.
+- `-L` is the same as `-l`, but forces each log write to the physical disk (safer, slower).
+
+### 13.3 System Variables `.z.*`
+
+The `.z` context holds two kinds of things:
+- **read-only info** (time, host, process ID, version)
+- **handler hooks** you can assign functions to (`.z.pg`, `.z.ts`, …)
+
+**Info: time** (lowercase = **GMT/UTC**, UPPERCASE = **local**):
+
+| GMT | Local | Type | Example |
+|---|---|---|---|
+| `.z.p` | `.z.P` | timestamp (nanoseconds) | `2015.03.26D17:40:21.997067000` |
+| `.z.d` | `.z.D` | date | `2015.03.26` |
+| `.z.t` | `.z.T` | time (ms) | `17:40:21.997` |
+| `.z.n` | `.z.N` | timespan | `0D17:40:21.997067000` |
+| `.z.z` | `.z.Z` | datetime (**deprecated**, use `.z.p` / `.z.P`) | |
+
+```q
+q).z.P-.z.p                      / your local offset from GMT (here: US Eastern)
+-0D05:00:00.000000000
+```
+
+- Tip: store timestamps in **GMT** (`.z.p`) and only convert to local for display. Same advice as in Java/Python.
+
+**Info: the environment:**
+
+| Variable | Meaning | Example |
+|---|---|---|
+| `.z.a` | IP address of the caller (or yourself), as an int | see below |
+| `.z.c` | number of CPU cores | `8i` |
+| `.z.f` | startup script name | `` `trade.q `` |
+| `.z.h` | host name | `` `aerowing.local `` |
+| `.z.i` | process ID (like `os.getpid()`) | `4903i` |
+| `.z.k` | release date | `2025.12.18` |
+| `.z.K` | version | `4.1` |
+| `.z.l` | license info | |
+| `.z.o` | OS | `` `w64 `` (Windows 64), `` `l64 ``, `` `m64 `` |
+| `.z.q` | started with `-q` (quiet)? | `0b` |
+| `.z.u` | user name (of the client, while handling a client message) | `` `saeed `` |
+| `.z.w` | handle of the caller (0 at the console) | `0i` |
+| `.z.W` | open handles and their unsent bytes | |
+| `.z.x` | command-line arguments after the script (10.3.3) | `("42";"forty";"2.0")` |
+| `.z.X` | the **whole** raw command line | |
+| `.z.zd` | default compression settings for files | `17 2 6` |
+
+**`.z.a`: decoding the IP address.** The address is packed into one 32-bit int. Split it into 4 bytes:
+
+```q
+q).z.a
+-1407972861i
+q)0x0 vs .z.a                    / 0x0 vs = "split into bytes"
+0xac140a03
+q)`int$0x0 vs .z.a               / bytes → numbers
+172 20 10 3i                     / = 172.20.10.3
+```
+
+**`.z.b`: view dependencies**, i.e. who depends on whom:
+
+```q
+q)a::x+y
+q)b::x*x
+q)c::a+b
+q).z.b                           / key = a name, value = the views that use it directly
+x| `a`b                          / if x changes, a and b must be recalculated
+y| ,`a
+a| ,`c
+b| ,`c
+```
+
+**`.z.s`: "this function"** (self), for recursion in an anonymous function:
+
+```q
+q){$[x=1;x;x*.z.s x-1]} 10       / factorial with no function name
+3628800
+```
+
+- It's like a lambda calling itself. Each call uses stack, so very deep recursion fails with `'stack`.
+
+**`.z.x` vs `.z.X`:**
+
+```
+>q trade.q -p 12345 -u 1 -b -MyParam foo
+```
+
+```q
+q).z.X                           / everything, including q's own flags
+"q"
+"trade.q"
+"-p"
+"12345"
+"-u"
+,"1"
+"-b"
+"-MyParam"
+"foo"
+q).z.x                           / only YOUR extra arguments (q removes its own flags)
+"-MyParam"
+"foo"
+```
+
+- `.Q.opt .z.x` turns `-name value` arguments into a dictionary, like Python's `argparse`: `q t.q -size 3` → `` (enlist `size)!enlist enlist "3" ``.
+- **Gotcha:** don't use single-letter names for your own arguments. `-n 3` is taken as a q flag and gives `'n invalid`.
+
+**Handlers (event hooks).** Assign a function to change what q does. Restore the default with `\x .z.name`.
+
+| Handler | Runs when | Default |
+|---|---|---|
+| `.z.pg` | a client sends a **sync** message (`h msg`) | `value` it |
+| `.z.ps` | a client sends an **async** message (`neg[h] msg`) | `value` it |
+| `.z.po` | a client **connects** (argument = its handle) | nothing |
+| `.z.pc` | a client **disconnects** (argument = its handle) | nothing |
+| `.z.pw` | a client logs in (`user; password`) → return `1b` (allow) or `0b` (refuse) | allow |
+| `.z.ph` | an HTTP **GET** (a browser) | the built-in web page |
+| `.z.pp` | an HTTP **POST** | none |
+| `.z.pm` | an HTTP **OPTIONS** | none |
+| `.z.ac` | HTTP single sign-on cookies; replaces `.z.pw` if set | none |
+| `.z.ws` | a **WebSocket** message | none |
+| `.z.wo` / `.z.wc` | a WebSocket **opens** / **closes** | nothing |
+| `.z.pi` | you type a line at the console | evaluate it and show the result |
+| `.z.ts` | the **timer** ticks (`\t`) | nothing |
+| `.z.vs` | a **root global is assigned** | nothing |
+| `.z.exit` | q is about to exit | nothing |
+| `.z.pd` | `peach` needs worker processes (returns their handles) | |
+
+- The `p` stands for **process** (`pg` = process get, `ps` = process set, `po` = open, `pc` = close).
+- The order when a client connects: `-u` file check → `.z.pw` → `.z.po`.
+
+**`.z.vs`: run something whenever a global changes** (like a property-change listener in Java):
+
+```q
+q)a:42
+q)m:(1 2; 3 4)
+q).z.vs:{0N!(x;y;value x)}       / x = the name, y = the index assigned, value x = the new value
+q)a:43
+(`a;();43)                       / whole variable assigned → index ()
+q)m[0;0]:42
+(`m;0 0;(42 2;3 4))              / only item [0;0] assigned → index 0 0
+q)\x .z.vs                       / turn it off
+```
+
+**`.z.exit`: cleanup before quitting** (like a Java shutdown hook or Python's `atexit`):
+
+```q
+q).z.exit:{show x}               / x = the exit code
+q)exit 43
+43i                              / (\\ gives 0i)
+```
+
+- It **can't cancel** the exit. If the handler itself errors, the session pauses at the error (`q))`) instead of exiting.
+
+**`.z.pi`: change how the console shows results:**
+
+```q
+q).z.pi:{-1 .Q.s1 value x}       / show every result on one line (the old pre-2.4 style)
+q)\x .z.pi                       / back to normal
+```
+
+### Chapter 13 summary
+
+| You want | q |
+|---|---|
+| to run a command from code | `system "p 5042"` (no backslash) |
+| to list tables / functions / variables / views | `\a` / `\f` / `\v` / `\b` |
+| to fix `..` truncation | `\c 50 200` |
+| to time code | `\t expr`, `\t:n expr`, `\ts expr` (adds memory) |
+| a repeating timer | `.z.ts:{...}` then `\t 1000`; stop with `\t 0` |
+| to show more decimals | `\P 0` (display only) |
+| repeatable random numbers | `\S seed` |
+| memory use | `\w`; free memory with `.Q.gc[]` |
+| to open a port | `\p 5042` or `q -p 5042` |
+| to leave a paused function | `\` (and if the prompt disappears, `\` again) |
+| to quit | `\\` or `exit 0` |
+| the time now | `.z.p` (GMT) / `.z.P` (local) |
+| script arguments | `.z.x` (yours), `.z.X` (everything) |
+| to react to events | `.z.pg .z.ps .z.po .z.pc .z.pw .z.ts .z.vs .z.exit` |
+| to remove a handler | `\x .z.name` |
+
+## 14. Introduction to Kdb+
+
+**kdb+ = q tables saved to disk and mapped back into memory.** This chapter covers how a q **database** is laid out on disk, from simplest to most scalable.
+
+> The examples in this section are my own small versions of the book's examples, run in kdb+ 4.1 (the outputs are real). Paths are **relative** (`` `:db/... ``) because the book's `/data/...` needs admin rights on most machines.
+
+**The big picture:** four ways to store a table, each adding one "dimension":
+
+| Form | On disk | Use when | Limit |
+|---|---|---|---|
+| **serialized** (14.1) | **one file** | small tables (reference data) | must fit in memory |
+| **splayed** (14.2) | **a folder**, one file per **column** | medium tables, many columns | each column must fit in memory |
+| **partitioned** (14.3) | **a folder per date** (or month/year/int), each holding a splayed table | big time-series (trades, quotes) | you should always filter by date |
+| **segmented** (14.4) | partitions spread over **several disks** | huge data, parallel I/O | more setup |
+
+```
+serialized        splayed            partitioned                segmented
+db/               db/                db/                        db/par.txt → /disk1, /disk2
+  t   (1 file)      sym                sym                      /disk1/2015.01.01/t/...
+                    t/                 2015.01.01/t/.d p sym    /disk2/2015.01.02/t/...
+                      .d                 2015.01.02/t/.d p sym
+                      p  sym  ti         ...
+```
+
+- **Compared with SQL databases:** a kdb+ "database" is just **folders and files**. There's no server-side engine, no transactions (no `BEGIN`/`COMMIT`) and no row-level `UPDATE` on disk. Data is normally **appended** in time order and **read column by column**. That's why it's so fast for analytics on time series.
+
+### 14.1 Tables in Memory and Serialization
+
+### 14.1.1 Tables and Keyed Tables (recap)
+
+- A table is a flipped column dictionary: `type` **98h**. A keyed table is a dictionary of two tables: **99h** (8.4).
+- `meta t` shows column names, types, foreign keys and attributes.
+
+### 14.1.2 Foreign Keys and Link Columns
+
+**The goal:** make each row of one table "point to" a row of another, so you can write `ln.name` instead of doing a join every time. It's like a foreign key in SQL, or holding an object reference in Java (`score.employee.getName()`). q has **two ways** to do it.
+
+**Way 1: Foreign key** (8.5). The target must be a **keyed** table, and q looks up the key values:
+
+```q
+q)emp:([eid:1001 1002 1003] name:`Prefect`Dent`Beeblebrox)    / KEYED on eid
+q)fk:([] eid:`emp$1003 1001 1003; sc:126 36 92)               / `emp$ = "these are keys of emp"
+q)select eid, eid.name, sc from fk
+eid  name       sc
+-------------------
+1003 Beeblebrox 126
+1001 Prefect    36
+1003 Beeblebrox 92
+```
+
+**Way 2: Link column**, which just stores **the row number** in a normal (unkeyed) table:
+
+```q
+q)kemp:([] eid:1001 1002 1003; name:`Prefect`Dent`Beeblebrox)  / NOT keyed
+q)td:([] eid:1003 1001 1003; sc:126 36 92)
+```
+
+```
+kemp                        td
+row  eid   name             eid   sc
+ 0   1001  Prefect          1003  126   → should point to row 2
+ 1   1002  Dent             1001  36    → should point to row 0
+ 2   1003  Beeblebrox       1003  92    → should point to row 2
+```
+
+Step by step:
+
+```q
+q)kemp[`eid]?td`eid        / 1. find (?) each eid's row in kemp
+2 0 2
+q)`kemp!kemp[`eid]?td`eid  / 2. tag the ints as "rows of kemp" (same syntax as an enumeration, 7.5)
+`kemp!2 0 2
+q)td:update ln:`kemp!kemp[`eid]?eid from td    / 3. add as a column
+q)td
+eid  sc  ln
+-----------
+1003 126 2                 / displays as plain row numbers
+1001 36  0
+1003 92  2
+q)select eid, ln.name, sc from td      / 4. follow it like a foreign key
+eid  name       sc
+-------------------
+1003 Beeblebrox 126
+1001 Prefect    36
+1003 Beeblebrox 92
+q)kemp[`name] `long$td`ln              / what ln.name does by hand: index the column with 2 0 2
+`Beeblebrox`Prefect`Beeblebrox
+```
+
+| | Foreign key | Link column |
+|---|---|---|
+| target must be | a **keyed** table | **any** table |
+| stores | key positions (an enumeration) | **row numbers** |
+| made with | `` `emp$values `` (q looks up the keys for you) | `` `kemp!kemp[`eid]?values `` (you do the lookup) |
+| checks values exist | **yes**: `` `emp$9999 `` gives an error | **no** (see the gotcha below) |
+| can point to its **own** table | no | **yes** (trees) |
+| works on **splayed / partitioned** tables | no | **yes** |
+| follow it with | `eid.name` | `ln.name` |
+
+- **Why "works on disk" matters:** keyed tables can't be splayed (14.2.1), so foreign keys can't be used in an on-disk database. A link column is just a column of ints, so it splays like any other column. **On disk, link columns are how you connect tables.**
+
+**Self-link: a tree in a table**. Each row points to its **parent row**:
+
+```q
+q)tree:([] id:0 1 2 3; name:`root`a`b`c; pid:`tree!0N 0 0 1)
+q)tree
+id name pid
+-----------
+0  root              / pid null = no parent
+1  a    0            / a's parent is row 0 (root)
+2  b    0
+3  c    1            / c's parent is row 1 (a)
+```
+
+```
+root
+├── a
+│   └── c
+└── b
+```
+
+```q
+q)select name, parent:pid.name, grandparent:pid.pid.name from tree    / follow the link twice
+name parent grandparent
+-----------------------
+root
+a    root
+b    root
+c    a      root
+```
+
+It's like `node.parent.parent.name`. A foreign key can't do this: the table would need to be keyed on itself while it's being built.
+
+- **Gotcha: no checking.** A value that isn't in the target gives the **count** ("not found" = one past the end), so the link points nowhere. Following it gives **nulls**, not an error:
+
+```q
+q)`kemp!kemp[`eid]?1009      / 1009 doesn't exist
+`kemp!3                      / kemp only has rows 0-2
+```
+
+- **32-bit limit:** link row numbers (like enumerations) are 32-bit ints, so at most about 2 billion target rows. That's another reason links stay inside one partition (14.3.10).
+
+### 14.1.3 Serializing Tables
+
+Any table or keyed table can be saved as **one file** with `set` (11.1.3). Foreign keys and links are saved too.
+
+### 14.1.4 Operating on Serialized Tables
+
+You can query the **file handle** directly, without loading it into a variable first:
+
+```q
+q)`:db0/t set ([] c1:1 2 3; c2:`a`b`c)
+`:db0/t
+q)select from `:db0/t where c1>1         / q reads the file, then queries it
+c1 c2
+-----
+2  b
+3  c
+q)`:db0/t upsert (4;`d)                  / append a row to the file
+`:db0/t
+q)get `:db0/t
+c1 c2
+-----
+1  a
+2  b
+3  c
+4  d
+```
+
+- **The catch:** every operation **reads the whole file into memory** (and `upsert` rewrites it). That's fine for 10,000 rows, but useless for 1 billion.
+
+### 14.1.5 The Database View
+
+A serialized table is the "zero-dimensional" form: one file, not split up.
+
+### 14.2 Splayed Tables
+
+### 14.2.0 Splaying a Table
+
+**Split the table vertically: one file per column** (a column store, like Parquet).
+
+- Only the columns a query **uses** are read from disk.
+- The columns are **memory-mapped**: q asks the OS to treat the file as memory, and only the pages actually touched are loaded. It's like Java's `MappedByteBuffer` or Python's `mmap`.
+- The only "metadata" is the hidden **`.d`** file holding the column order (11.3).
+
+### 14.2.1 Creating Splayed Tables
+
+A **trailing `/`** on the handle means "splay it":
+
+```q
+q)`:db/t/ set .Q.en[`:db;] ([] ti:09:30:00 09:31:00; sym:`ibm`msft; p:101 33f)
+`:db/t/
+q)key `:db/t                    / one file per column, plus .d
+`s#`.d`p`sym`ti
+q)get `:db/t/.d
+`ti`sym`p
+```
+
+**Rules:**
+- Only **unkeyed** tables can be splayed. For a keyed table, unkey it first with `0!`.
+- Columns must be **simple** (one type) or **compound** (a list of same-type lists, e.g. strings).
+- **Symbol columns must be enumerated**, which is what `.Q.en` does (next section).
+
+### 14.2.2 Splayed Tables with Symbol Columns
+
+**Why enumerate?** On disk, a symbol column is stored as **int indexes** into one shared list of distinct symbols: the **`sym`** file in the database root (7.5).
+
+```q
+q)get `:db/sym                  / the shared symbol list
+`ibm`msft
+q)get `:db/t/sym                / the column: an enumeration over sym
+`sym$`ibm`msft
+```
+
+- `.Q.en[`:db;] table`: for every symbol column, add any new symbols to `db/sym` and return the table with those columns enumerated. The `[`:db;]` with an empty second slot is a **projection** (6.4): "`.Q.en` with the root already filled in".
+- **One `sym` file per database**, shared by every table. It only ever **grows**:
+
+```q
+q)`:db/t/ upsert .Q.en[`:db;] ([] ti:09:32:00; sym:enlist `aapl; p:enlist 99f)
+`:db/t/
+q)get `:db/sym
+`ibm`msft`aapl                  / aapl added at the end; existing indexes never change
+```
+
+### 14.2.3 Nested Columns
+
+A **nested** column holds **a list in every row**. The most common case is a column of **strings** (a string = a list of chars):
+
+```q
+q)s:([] id:1 2 3; note:("hello";"hi";"world!!"))
+q)meta s
+c   | t f a
+----| -----
+id  | j               / lowercase = simple column
+note| C               / UPPERCASE C = each row is a list of chars = strings
+```
+
+| Column kind | Example | Splayable? |
+|---|---|---|
+| **simple** | `1 2 3`, `` `a`b`c `` | yes |
+| **compound**: every row is a list of the **same** type | `("hello";"hi")`, `(1 2 3;4 5)` | yes |
+| **general**: mixed types | `(1 2;`a`b)` | not in the book's version (your 4.1 allows it, but avoid it) |
+
+**On disk, a compound column is two files:**
+
+```q
+q)`:db/s/ set ([] id:1 2 3; note:("hello";"hi";"world!!"))
+`:db/s/
+q)key `:db/s
+`s#`.d`id`note`note#
+```
+
+```
+note#  →  all characters joined:  h e l l o h i w o r l d ! !
+note   →  where each row starts and ends in note#:  row 0 = 0..4, row 1 = 5..6, row 2 = 7..13
+```
+
+- It's like a book's text plus its table of contents, or an Apache Arrow string column (a data buffer plus offsets). q joins them back for you:
+
+```q
+q)get `:db/s/note
+"hello"
+"hi"
+"world!!"
+q)\l db
+q)select from s where note like "h*"
+id note
+----------
+1  "hello"
+2  "hi"
+```
+
+**Symbol or string?**
+
+| | Symbol column | String column |
+|---|---|---|
+| stored as | an **int** per row + the shared `sym` file (14.2.2) | the **characters** (two files) |
+| comparing / grouping | **very fast** | slower |
+| new distinct values | added to `sym` **forever** | no global cost |
+| best for | **few distinct values, repeated a lot**: tickers, exchanges, currencies, `buy`/`sell` | **mostly unique** values: order IDs, comments, names, addresses |
+| like | pandas `Categorical` / a Java `enum` | a plain `str` column / `List<String>` |
+
+- **Sym file pollution:** every unique symbol stays in `sym` and in memory forever. Store a billion unique order IDs as symbols, and every load becomes slow and memory fills up. It's hard to undo (14.2.8).
+- **When in doubt, use strings.** A string column that should have been symbols is a bit slow. A symbol column that should have been strings can cripple the database.
+
+### 14.2.4 Basic Operations
+
+**Load (map) the database** with `\l` on its **root** folder, or start q with it: `q db`.
+
+```q
+q)\l db                         / maps every table in db
+q)t
+ti       sym  p
+-----------------
+09:30:00 ibm  101
+09:31:00 msft 33
+09:32:00 aapl 99
+q)meta t
+c  | t f a
+---| -----
+ti | v
+sym| s
+p  | f
+q)select from t where p>50      / select and exec work as usual
+ti       sym  p
+-----------------
+09:30:00 ibm  101
+09:32:00 aapl 99
+q)t`p                           / symbol indexing works
+101 33 99f
+```
+
+- Dot notation (`t.p`) doesn't work on a mapped splayed table, so use `` t`p `` or `select`.
+
+### 14.2.5 Operations on a Splayed Directory
+
+**Gotcha: `update` on a mapped table only changes the in-memory copy.** The disk isn't touched, and the change is gone when you reload:
+
+```q
+q)update p:0f from `t
+`t
+q)t
+ti       sym  p
+---------------
+09:30:00 ibm  0
+09:31:00 msft 0
+09:32:00 aapl 0
+q)\l .                          / reload from disk
+q)t
+ti       sym  p
+-----------------
+09:30:00 ibm  101               / the update is gone
+09:31:00 msft 33
+09:32:00 aapl 99
+```
+
+Some operations **do** work on the **folder handle** and change the disk:
+
+```q
+q)`p xasc `:t                   / sort ON DISK by p (rewrites every column file)
+`:t
+q)\l .
+q)t
+ti       sym  p
+-----------------
+09:31:00 msft 33
+09:32:00 aapl 99
+09:30:00 ibm  101
+```
+
+- Others that work on the folder handle: `upsert` (append) and applying an attribute (e.g. `` @[`:t; `sym; `p#] ``).
+
+### 14.2.6 Appending
+
+```q
+q)`:db/t/ upsert .Q.en[`:db;] newrows     / append rows (enumerate symbols first!)
+q)`t insert (10:00:00;`ibm;1f)            / insert doesn't work on a splayed table
+'splay
+```
+
+- The usual pattern for loading a big file: read it in **chunks** and `upsert` each one (see `.Q.fs` in 14.5).
+
+### 14.2.7 Manual Operations
+
+Because a splayed table is just files, you can change it "by hand":
+
+| Task | How |
+|---|---|
+| change a column | `` `:db/t/p set newvalues `` (same length!) |
+| add a column | write the column file, then add its name to `.d`: `` `:db/t/.d set get[`:db/t/.d],`newcol `` |
+| delete a column | remove its name from `.d`, then `hdel` the file |
+| reorder columns | rewrite `.d` |
+
+- **Gotcha:** none of these steps are **atomic** (all-or-nothing). Do them while **no one else is using** the database, and **back up first**. The `dbmaint.q` script from KX wraps these safely.
+
+### 14.2.8 Working with sym Files
+
+- **Merging two databases:** each has its own `sym`, so the same symbol can have **different indexes** in each. Before combining them, re-enumerate one database's symbol columns against the other's `sym`.
+- **Cleaning a polluted `sym`:** rebuild it with only the symbols actually used, then re-enumerate **every** symbol column of **every** table.
+- **Always back up the root first.** A broken `sym` file makes **every** symbol column in the database unreadable.
+
+### 14.2.9 Splayed Tables with Link Columns
+
+Create the link column before splaying (14.1.2). To add one later, build the row indexes yourself, write them as a new column file, and add the name to `.d`.
+
+### 14.2.10 Query Execution on Splayed Tables
+
+For `select p from t where sym=`ibm`:
+1. q loads (maps) **only** the `sym` and `p` columns.
+2. The `where` produces the list of matching rows.
+3. Only those rows of `p` are read.
+
+That's why splayed tables are fast for "few columns, many rows" queries.
+
+### 14.3 Partitioned Tables
+
+**Split the table horizontally too: one folder per date**, each holding a splayed table for that date's rows. This is the standard layout for market data.
+
+### 14.3.1 Partitions
+
+```
+pdb/
+  sym                       <- shared symbol list
+  2015.01.01/t/.d p sym ti  <- that day's rows, splayed
+  2015.01.02/t/...
+  2015.01.03/t/...
+```
+
+- **Don't store the `date` column in the slices.** kdb+ makes a **virtual column** `date` from the folder names.
+
+### 14.3.2 Partition Domain
+
+- A database has **one** partition type: **date** (most common), **month**, **year**, or **long** (int). **Not symbols**: you can't partition by ticker. (Segments, 14.4, can split by symbol.)
+- Partitions don't have to be consecutive. Holidays and weekends can simply be missing.
+
+### 14.3.3 Creating Partitioned Tables
+
+**By hand**: splay each day into its own folder:
+
+```q
+q)`:pdb/2015.01.01/t/ set .Q.en[`:pdb;] ([] ti:09:30:00 09:31:00; sym:`ibm`msft; p:101 33f)
+`:pdb/2015.01.01/t/
+q)`:pdb/2015.01.02/t/ set .Q.en[`:pdb;] ([] ti:09:30:00 09:31:00 09:32:00; sym:`ibm`msft`aapl; p:102 34 98f)
+`:pdb/2015.01.02/t/
+```
+
+**The standard way, `.Q.dpft`** (**d**irectory, **p**artition, **f**ield, **t**able):
+
+```q
+q)t:([] ti:09:30:00 09:31:00; sym:`msft`ibm; p:35 103f)
+q).Q.dpft[`:pdb; 2015.01.03; `sym; `t]   / save global t as the 2015.01.03 partition
+`t
+```
+
+In one step, `.Q.dpft`:
+- enumerates the symbols
+- **sorts by `sym`** and puts the `` `p# `` (parted) attribute on it
+- moves `sym` to be the first column
+- writes the partition
+
+This is what end-of-day jobs use.
+
+```q
+q)key `:pdb
+`s#`2015.01.01`2015.01.02`2015.01.03`sym
+```
+
+### 14.3.4 Working with Partitioned Tables
+
+```q
+q)\l pdb
+q)select from t
+date       sym  ti       p
+----------------------------
+2015.01.01 ibm  09:30:00 101         / date = the virtual column from the folder names
+2015.01.01 msft 09:31:00 33
+2015.01.02 ibm  09:30:00 102
+2015.01.02 msft 09:31:00 34
+2015.01.02 aapl 09:32:00 98
+2015.01.03 ibm  09:31:00 103         / this partition was written by .Q.dpft (sorted by sym)
+2015.01.03 msft 09:30:00 35
+q)meta t
+c   | t f a
+----| -----
+date| d
+sym | s   p                          / the p# attribute from .Q.dpft
+ti  | v
+p   | f
+q)select from t where date=2015.01.02
+date       sym  ti       p
+----------------------------
+2015.01.02 ibm  09:30:00 102
+2015.01.02 msft 09:31:00 34
+2015.01.02 aapl 09:32:00 98
+```
+
+- **The #1 rule: put the date condition FIRST in `where`:**
+
+```q
+select from t where date=2015.01.02, sym=`ibm     / good: opens one folder
+select from t where sym=`ibm, date=2015.01.02     / bad: scans EVERY partition for ibm first
+```
+
+The `where` parts run left to right (9.3.3), and a date filter lets q skip whole folders. On a 10-year database that's about 2,500 folders vs 1.
+
+**Things that work on a splayed table but NOT on a partitioned one:**
+
+```q
+q)exec sym from t                    / exec directly → error
+'nyi                                 / "not yet implemented"
+q)exec sym from select sym from t where date=2015.01.03    / fix: select first, then exec
+`p#`sym$`p#`ibm`msft
+q)t[0j]                              / indexing a row
+'par
+q)0#t
+'par
+```
+
+**Handy globals after loading:**
+
+```q
+q).Q.pf                              / the partition field
+`date
+q).Q.pv                              / the partition values
+2015.01.01 2015.01.02 2015.01.03
+q)date                               / a variable with the same list
+2015.01.01 2015.01.02 2015.01.03
+```
+
+### 14.3.5 Virtual Column `i`
+
+**Gotcha: `i` (the row number) restarts at 0 in every partition.**
+
+```q
+q)select date, i, sym from t
+date       x sym
+-----------------
+2015.01.01 0 ibm
+2015.01.01 1 msft
+2015.01.02 0 ibm                     / restarts at 0
+2015.01.02 1 msft
+2015.01.02 2 aapl
+2015.01.03 0 ibm
+2015.01.03 1 msft
+q)select count i by date from t      / rows per day: a very common query
+date      | x
+----------| -
+2015.01.01| 2
+2015.01.02| 3
+2015.01.03| 2
+q).Q.ind[t; 2 3 4]                   / rows by ABSOLUTE position across all partitions
+date       sym  ti       p
+----------------------------
+2015.01.02 ibm  09:30:00 102
+2015.01.02 msft 09:31:00 34
+2015.01.02 aapl 09:32:00 98
+```
+
+### 14.3.6 Query Execution on Partitioned Tables
+
+For each query, q:
+1. Uses the date condition to pick **which folders** to open (**partition pruning**).
+2. In each folder, maps only the **columns used**.
+3. Runs the query **per partition**.
+4. **Combines** the results.
+
+With worker threads (`q -s 4`), partitions are processed **in parallel**. This only helps if the work is CPU-heavy; if the disk is the bottleneck, more threads don't help (segments do, 14.4).
+
+### 14.3.7 Map-Reduce
+
+How can q compute `avg p` across partitions without loading everything at once? It splits the work into **map** (per partition) and **reduce** (combine):
+
+```
+avg p over 3 days:
+  map:     day 1 → (sum=134, count=2)   day 2 → (sum=234, count=3)   day 3 → (sum=138, count=2)
+  reduce:  (134+234+138) % (2+3+2)  =  506 % 7  =  72.29
+```
+
+**Gotcha:** you **can't** just average the daily averages (67, 78, 69), because the days have different row counts. q handles this for you.
+
+```q
+q)select avg p by sym from t        / correct across all partitions
+sym | p
+----| ---
+aapl| 98
+ibm | 102
+msft| 34
+```
+
+- q does this automatically for: `count sum avg min max first last prd wavg wsum var dev cov cor` and others.
+- For your **own** aggregate function, q can't split it. It loads all the needed data and applies the function once, which is slower and uses more memory.
+
+### 14.3.8 Multiple Partitioned Tables
+
+Several tables can share the partitions (e.g. `trade` and `quote` in each day's folder).
+
+**Gotcha: every partition must contain every table.** q takes the table list from the **last** partition, so a table missing from it **disappears**:
+
+```q
+/ qdb/2015.01.01 has t and q, but qdb/2015.01.02 has only t
+q)\l qdb
+q)select from q
+'q                                   / q doesn't exist!
+q).Q.chk `:qdb                       / fill in empty slices where tables are missing
+q)\l qdb
+q)select from q
+date       w
+-------------
+2015.01.01 10
+2015.01.01 20
+```
+
+- `.Q.chk` copies the **empty schema** of each table into the partitions that lack it.
+
+### 14.3.9 Other Partition Domain Types
+
+The folder names set the type: `2015.01` = **month**, `2015` = **year**, `42` = **long**. The virtual column is named to match:
+
+```q
+/ mdb/2015.01/t/ and mdb/2015.02/t/
+q)\l mdb
+q)select from t where month=2015.02m        / the virtual column is "month"
+month   v
+---------
+2015.02 3
+2015.02 4
+```
+
+### 14.3.10 Partitioned Tables with Links
+
+A link column must point to rows **in the same partition** (e.g. `trade` → `quote` for the same day).
+
+### 14.4 Segmented Tables
+
+### 14.4.1 Segments
+
+**Spread the partitions over several disks**, so they can be read **in parallel**.
+
+- The database root holds a **`par.txt`** file listing the segment folders, one per line.
+- Each segment holds some of the partitions.
+
+```
+sdb/
+  sym
+  par.txt          ←  C:/.../seg1
+                      C:/.../seg2
+seg1/2015.01.01/t/...      (e.g. on disk 1)
+seg2/2015.01.02/t/...      (e.g. on disk 2)
+```
+
+```q
+q)`:seg1/2015.01.01/t/ set .Q.en[`:sdb;] ([] sym:`ibm`msft; p:101 33f)
+q)`:seg2/2015.01.02/t/ set .Q.en[`:sdb;] ([] sym:`ibm`aapl; p:102 98f)
+q)`:sdb/par.txt 0: ("C:/full/path/seg1"; "C:/full/path/seg2")
+q)\l sdb
+q)select from t                     / looks like ONE table
+date       sym  p
+-------------------
+2015.01.01 ibm  101
+2015.01.01 msft 33
+2015.01.02 ibm  102
+2015.01.02 aapl 98
+q).Q.pd                             / the partition folders, across all segments
+```
+
+**Ways to split:**
+- **by day:** alternate days on each disk
+- **by symbol range:** A–M on disk 1, N–Z on disk 2, with the **same** dates on both
+- **by exchange**, or any other split that suits the queries
+
+**Gotcha:** segments must be **disjoint** (no row in two segments) and **complete** (no row missing). kdb+ doesn't check this.
+
+### 14.4.2 Segmentation vs. Partitions
+
+| | Partitions | Segments |
+|---|---|---|
+| purpose | **organize** data (by date) | **speed**: spread I/O over disks |
+| location | folders **under the root** | folders **anywhere** (listed in `par.txt`) |
+| split by | date / month / year / int only | anything, including symbols |
+| virtual column | yes (`date`) | no |
+
+They are used **together**: partitions inside segments.
+
+### 14.4.3 Creating Segmented Tables
+
+There's no built-in utility. You write a load script that sends each slice to the right segment (e.g. with `.Q.dpft` on that segment's folder), and writes `par.txt`.
+
+### 14.4.4 Multiple Segmented Tables
+
+Tables that share partitions can share segments. With a **symbol-range** split, `aj` (9.9.8) for the A–M symbols and for the N–Z symbols can run **in parallel**, on different disks.
+
+### 14.4.5 Query Execution on Segmented Tables
+
+The same map-reduce as 14.3.7, but the map runs **per segment, in parallel** (one worker thread per segment). To speed it up: more I/O channels (disks), more memory, more segments, more threads.
+
+### 14.4.6 Balancing Threads and Cores
+
+| Workload | Rule of thumb |
+|---|---|
+| I/O-bound (simple queries on lots of data) | n disks → n segments, n threads, n cores |
+| mixed I/O + CPU | 2n segments and threads on n cores (one thread computes while another waits on disk) |
+
+### 14.4.7 Sample Performance Data
+
+The book shows timing output where `avg` splits into a per-partition map step and a final reduce step, with and without worker threads. The parallel version is much faster.
+
+### 14.5 Utilities for Splaying and Partitioning
+
+| Function | Does |
+|---|---|
+| `.Q.en[root;t]` | enumerate t's symbol columns against `root/sym` |
+| `.Q.dpft[root;part;field;tname]` | write global table `tname` as partition `part`, sorted with `` `p# `` on `field` |
+| `.Q.chk root` | add empty tables to partitions that are missing them |
+| `.Q.fs[f;file]` | read a **huge text file in chunks** and call `f` on each chunk of lines |
+| `.Q.ind[t;rows]` | get rows of a partitioned table by absolute index |
+| `.Q.pv` / `.Q.pf` / `.Q.pd` | partition values / partition field / partition folders |
+| `.Q.qp t` | is t partitioned? (`1b` partitioned, `0b` splayed, `0` in memory) |
+| `.Q.view` | limit queries to a subset of partitions (e.g. hide old data) |
+
+**`.Q.fs` for loading big CSVs**: never more than one chunk in memory:
+
+```q
+q)n:0; .Q.fs[{n+:count x}; `:big.csv]    / x = a list of lines
+q)n
+11                                       / 10 data rows + 1 header line
+```
+
+The real pattern looks like this (the chunks have no header line, so use `","`, not `enlist ","`):
+
+```q
+q).Q.fs[{`:db/t/ upsert .Q.en[`:db;] flip `a`b!("JF";",") 0: x}; `:big.csv]
+```
+
+### 14.6 Kdb+ Database
+
+### 14.6.1 Comparing to an RDBMS
+
+| | SQL database | kdb+ |
+|---|---|---|
+| tables are | unordered **sets** of rows | **ordered lists** (row order matters, e.g. time) |
+| stored by | **row** | **column** |
+| transactions | yes (`COMMIT`/`ROLLBACK`) | no |
+| changes | `UPDATE`/`DELETE` anywhere | mostly **append-only**: today in memory, then written to disk at end of day |
+| the engine | a separate server | q itself, just mapping files |
+
+### 14.6.2 Physical Layout
+
+A full database root can contain:
+
+```
+db/
+  sym                 <- symbol list (14.2.2)
+  config              <- other serialized values (loaded as variables, 11.1.3)
+  init.q              <- scripts (run after the data is loaded)
+  ref/                <- splayed tables (14.2)
+  par.txt             <- segments (14.4), or...
+  2015.01.01/         <- ...partitions (14.3)
+```
+
+### 14.6.3 Creating and Populating / Startup
+
+When you start `q db` or run `\l db`, q looks at what's in the folder and loads **whatever it recognizes**: "Whatever it recognizes as its own, it does."
+
+| Found in the root | q does |
+|---|---|
+| serialized files (`sym`, …) | loads each into a variable of that name |
+| splayed table folders | maps them as tables |
+| partition folders or `par.txt` | maps the partitioned tables |
+| `.q` scripts | runs them, **last**, so they can use the data |
+
+### 14.7 Putting It All Together
+
+The book builds a complete example database in one script:
+- serialized config values
+- a splayed reference table
+- partitioned `trade` and `quote` tables, written day by day with `.Q.dpft`
+- a startup script
+
+It then builds a segmented version using `par.txt` and several drives. The pattern to remember:
+
+```q
+/ end-of-day job, run every day
+.Q.dpft[`:db; .z.d; `sym; `trade]     / save today's in-memory trade table as today's partition
+delete from `trade                    / clear memory for tomorrow
+```
+
+### 14.8 There's No Place Like QHOME
+
+### 14.8.1 The Environment Variables
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `QHOME` | where q finds **`q.k`** (its startup file) and **`q.q`** (your startup script) | `$HOME/q` (yours: `C:\q`) |
+| `QLIC` | where the **license** file (`kc.lic`) is | `QHOME` |
+| `QINIT` | a different startup script instead of `q.q` | `QHOME/q.q` |
+
+- **`q.q`** runs at **every** startup, in the root context. It's like `.bashrc`, or Python's `PYTHONSTARTUP`. It's the place for `\c 50 200` (13.1.4) and your favorite helper functions. If it's missing, that's not an error.
+- To check: `` getenv `QHOME ``. On this machine it returns `""` (not set), so q uses the default, `C:\q`.
+
+### 14.8.2 Where q Looks for Files
+
+- At startup, the current folder is wherever you ran `q` from.
+- **Loading a database changes the current folder** to the database root. This matters for relative paths, and for `-u` (13.2.17), which limits clients to files under that folder.
+- For a file name **without a path** (`\l x.q`), q searches the **current folder**, then **QHOME**, then your **home folder**.
+
+### Chapter 14 summary
+
+| You want | q |
+|---|---|
+| to save a small table | `` `:db/t set t `` |
+| to splay a table | `` `:db/t/ set .Q.en[`:db;] t `` |
+| to append to a splayed table | `` `:db/t/ upsert .Q.en[`:db;] rows `` |
+| to write a date partition | `` .Q.dpft[`:db; 2015.01.01; `sym; `t] `` |
+| to load a database | `q db` or `\l db`; reload with `\l .` |
+| to query fast | `where date=..., sym=...` (date FIRST) |
+| rows per day | `select count i by date from t` |
+| to exec on a partitioned table | `exec ... from select ... from t where date=...` |
+| to fix missing tables | `` .Q.chk `:db `` |
+| to load a huge CSV | `.Q.fs[{...upsert...}; `:file.csv]` |
+| to spread over disks | `par.txt` in the root (segments) |
+| a startup script | `q.q` in QHOME (`C:\q\q.q`) |
+
 ## Misc
 
 ### `cut`
@@ -7588,4 +9526,3 @@ q)raze `a`b!(1 2; 3 4 5)           / dictionary → its values joined
 q)raze {x#x} each 1 2 3            / raze after each = flatMap
 1 2 2 3 3 3
 ```
-"# kdb_q_learning" 
